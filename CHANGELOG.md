@@ -2,6 +2,10 @@
 
 All notable changes to **Elinboend Bridal Admin Panel** are documented in this file.
 
+## [0.8.1] - 2026-12-24
+### Fixed
+- **Photo Selection**: Fixed photos selected from a device not being processed in the product gallery.
+
 ## [0.8.0] - 2026-12-24
 ### Improved
 - **Product Specification Visibility**: Independently choose whether Silhouette and Occasion appear on the storefront.

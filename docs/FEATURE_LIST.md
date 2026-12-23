@@ -1,4 +1,4 @@
-# Feature List — Elinboend Bridal Admin (`v0.8.0`)
+# Feature List — Elinboend Bridal Admin (`v0.8.1`)
 
 ## 1. Core Admin Shell & Navigation (`AdminLayout.tsx`)
 - Collapsible sidebar with hover-expand (`72px` collapsed / `256px` expanded).

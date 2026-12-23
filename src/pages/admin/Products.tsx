@@ -244,7 +244,7 @@ export default function AdminProducts() {
   }
 
   const handleImageFiles = async (
-    files: FileList | null,
+    files: File[] | FileList | null,
     replaceIndex: number | null = null
   ) => {
     const selectedFiles = Array.from(files || [])
@@ -1287,7 +1287,7 @@ export default function AdminProducts() {
                 accept="image/jpeg,image/png,image/webp"
                 multiple
                 onChange={(e) => {
-                  const files = e.currentTarget.files
+                  const files = Array.from(e.currentTarget.files || [])
                   e.currentTarget.value = ''
                   void handleImageFiles(files)
                 }}
@@ -1298,7 +1298,7 @@ export default function AdminProducts() {
                 id="gown-image-replace"
                 accept="image/jpeg,image/png,image/webp"
                 onChange={(e) => {
-                  const files = e.currentTarget.files
+                  const files = Array.from(e.currentTarget.files || [])
                   const replaceIndex = imageToReplaceIndex
                   e.currentTarget.value = ''
                   setImageToReplaceIndex(null)

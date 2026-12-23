@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.8.0'
+export const APP_VERSION = '0.8.1'
 
 export interface ChangelogItem {
   version: string
@@ -8,6 +8,14 @@ export interface ChangelogItem {
 }
 
 export const CHANGELOG: ChangelogItem[] = [
+  {
+    version: '0.8.1',
+    date: '2026-12-24',
+    title: 'Photo Upload Fix',
+    changes: [
+      'Fixed device photo selection by snapshotting selected files before resetting the file input.',
+    ],
+  },
   {
     version: '0.8.0',
     date: '2026-12-24',

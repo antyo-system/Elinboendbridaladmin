@@ -1,6 +1,6 @@
 # Product Roadmap — Elinboend Bridal Admin
 
-## Phase 1: Lean Core Admin (v0.8.0 — Current)
+## Phase 1: Lean Core Admin (v0.8.1 — Current)
 - [x] Streamlined 3-Menu Sidebar (`Dashboard`, `Products`, `Articles & Blog`)
 - [x] Bridal Gown & Party Dress Rental Catalog (3-Day Rental, Security Deposit, Silhouettes, Sizes)
 - [x] Removed purchase availability and fabric inputs while retaining legacy database fields for compatibility
