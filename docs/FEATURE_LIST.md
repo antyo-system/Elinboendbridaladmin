@@ -1,4 +1,4 @@
-# Feature List — Elinboend Bridal Admin (`v0.1.0`)
+# Feature List — Elinboend Bridal Admin (`v0.8.0`)
 
 ## 1. Core Admin Shell & Navigation (`AdminLayout.tsx`)
 - Collapsible sidebar with hover-expand (`72px` collapsed / `256px` expanded).
@@ -13,7 +13,7 @@
 - **4 KPI Summary Cards**:
   - Total Gowns & Dresses (`Wedding Gowns` vs `Party Dresses` breakdown)
   - Avg. 3-Day Rental Price & Active Rental Inventory
-  - Avg. Custom Purchase Price & Made-to-Measure Catalog Value
+  - Avg. 3-Day Rental Price & Active Rental Inventory
   - Published Bridal Journal Articles & Organic Views
 - **Nominal Privacy Masking (`usePrivacyStore`)**: One-click `Hide Amounts` / `Show Amounts` (`Rp •••••••`).
 - **Website Visitor & WhatsApp Concierge Analytics**: Real-time visitor count, WhatsApp fitting/order clicks (`+62 878-8011-1169`), conversion rate, and top-converting gowns.
@@ -27,17 +27,27 @@
   - Product Type (`wedding_gown` | `party_dress`)
   - Silhouette (`Ballgown`, `A-Line`, `Mermaid`, `Sheath / Column`, `Modern Kebaya`)
   - Occasion (`Holy Matrimony`, `Wedding Reception`, `Evening Gala`, `Bridesmaid`, `Engagement / Sangjit`)
-  - Color Name & Color Hex Swatch + Luxury Fabric specification
+  - **Optional Custom Specifications**: Silhouette and Occasion can be left blank, selected from suggestions, or entered as custom text; each has an independent storefront visibility toggle.
+  - Color Name & Color Hex Swatch
   - **3-Day Rental Pricing**: Rental Price, Original Price (strikethrough discount preview), Refundable Security Deposit, and `Rental Available` toggle
-  - **Custom Purchase Pricing**: Custom Made Price, Original Price, and `Purchase Available` toggle
   - **Sizes Available**: Interactive multi-select pills (`XS`, `S`, `M`, `L`, `XL`, `Custom`)
   - **Google Merchant & Local Inventory**: `store_code` (`EB_ATELIER`), `pickup_sla`, `in_stock`
-  - **Media Upload & Gallery Library**: Drag-and-drop photo upload + reusable image library picker.
+  - **Media Gallery**: Up to 8 photos per product; set cover, reorder, replace, remove, and reuse photos from the library.
+  - **Product Video**: One MP4/WebM upload per product (20 MB and 30-second limits) with preview.
 
 ## 4. Bridal Journal & SEO CMS (`Articles.tsx`)
 - **Metrics Summary Bar**: Total Articles, Published, Drafts, Total Organic Views.
 - **Inline 3-Tab Editor**:
-  - **Tab 1 — Content & Media**: Title, auto-slug (`/articles/slug`), Bridal Category (`Silhouette Guide`, `Bridal Budget`, `Fitting & Care`, `Evening & Gala Styling`, `Kebaya & Heritage`, `Real Brides`), Author, Excerpt, Cover Image + SEO Alt Text, Substack-style Markdown Editor with WhatsApp Concierge CTA generator, and Tags.
+  - **Tab 1 — Content & Media**: Title, auto-slug (`/articles/slug`), Bridal Category (`Silhouette Guide`, `Bridal Budget`, `Fitting & Care`, `Evening & Gala Styling`, `Kebaya & Heritage`, `Real Brides`), Author, Excerpt, Cover Image + SEO Alt Text, direct visual rich-text editor, WhatsApp Concierge CTA generator, and Tags.
+  - **Visual Editing**: Authors format the live article canvas directly; Markdown remains an internal storage format and is not shown while writing.
+  - **Article Presentation**: Format headings, paragraphs, emphasis, links, lists, quotes, dividers, and images in the visual editor and article preview.
   - **Tab 2 — SEO & SERP Auditor**: Focus Keyword, Meta Title (`65` chars), Meta Description (`160` chars), Desktop/Mobile Google SERP Snippet Preview, and live `0–100` SEO Checklist.
   - **Tab 3 — Gown Cross-Sell**: Attach recommended wedding gowns & party dresses to any article.
+
+## 5. Shared Supabase Database & Storefront Sync
+- Admin creates, edits, publishes, and deletes products and articles in the shared Supabase database.
+- Public storefront reads live products and published articles under Row Level Security policies.
+- Supabase Realtime notifies the storefront to refresh product and article queries after published data changes.
+- Gown and article cover images use the shared public `media` Storage bucket.
+- Setup and verification steps are documented in `docs/DATABASE_SYNC_SETUP.md`.
 

@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   Bold,
   Italic,
@@ -11,14 +11,17 @@ import {
   Minus,
   MessageCircle,
   Sparkles,
-  Eye,
-  Edit3,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { WHATSAPP_CONCIERGE_NUMBER } from '@/constants/bridalOptions'
+import {
+  renderArticleEditorContent,
+  safeMarkdownUrl,
+  serializeArticleEditorContent,
+} from '@/utils/articleMarkdown'
 
 interface RichArticleEditorProps {
   value: string
@@ -27,324 +30,342 @@ interface RichArticleEditorProps {
   readingTimeMinutes?: number
 }
 
+const PASTED_ALLOWED_TAGS = new Set([
+  'A',
+  'B',
+  'BLOCKQUOTE',
+  'BR',
+  'CODE',
+  'DIV',
+  'EM',
+  'H1',
+  'H2',
+  'H3',
+  'H4',
+  'HR',
+  'I',
+  'LI',
+  'OL',
+  'P',
+  'STRONG',
+  'UL',
+])
+
+function sanitizePastedNode(node: Node): Node[] {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return [document.createTextNode(node.nodeValue ?? '')]
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) return []
+  const element = node as HTMLElement
+  if (['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'SVG'].includes(element.tagName)) return []
+
+  if (element.tagName === 'IMG') {
+    const src = safeMarkdownUrl(element.getAttribute('src') ?? '', false)
+    if (!src) return []
+    const image = document.createElement('img')
+    image.setAttribute('src', src)
+    image.setAttribute('alt', element.getAttribute('alt') ?? '')
+    return [image]
+  }
+
+  if (!PASTED_ALLOWED_TAGS.has(element.tagName)) {
+    return Array.from(element.childNodes).flatMap(sanitizePastedNode)
+  }
+
+  const clean = document.createElement(element.tagName.toLowerCase())
+  if (element.tagName === 'A') {
+    const href = safeMarkdownUrl(element.getAttribute('href') ?? '')
+    if (!href) return Array.from(element.childNodes).flatMap(sanitizePastedNode)
+    clean.setAttribute('href', href)
+  }
+  clean.append(...Array.from(element.childNodes).flatMap(sanitizePastedNode))
+  return [clean]
+}
+
 export const RichArticleEditor: React.FC<RichArticleEditorProps> = ({
   value,
   onChange,
-  placeholder = 'Write your bridal journal article here... Use the toolbar above for headings, quotes, and WhatsApp fitting/order CTA buttons.',
+  placeholder = 'Start writing your article here. Select text and use the toolbar to format it.',
   readingTimeMinutes = 4,
 }) => {
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const editorRef = useRef<HTMLDivElement>(null)
+  const savedRangeRef = useRef<Range | null>(null)
   const [isWaModalOpen, setIsWaModalOpen] = useState(false)
+  const [isLinkModalOpen, setIsLinkModalOpen] = useState(false)
+  const [linkUrl, setLinkUrl] = useState('https://elinboendbridal.com')
+  const [linkLabel, setLinkLabel] = useState('')
   const [waProductName, setWaProductName] = useState('The Aurelia French Lace Ballgown')
   const [waButtonLabel, setWaButtonLabel] = useState('Book Private Fitting via WhatsApp')
   const [waCustomMessage, setWaCustomMessage] = useState(
     'Hello Elinboend Bridal, I read your bridal journal and would like to inquire about'
   )
-  const [editorMode, setEditorMode] = useState<'write' | 'preview'>('write')
 
   const wordCount = value.trim() ? value.trim().split(/\s+/).length : 0
   const charCount = value.length
 
-  const insertFormatting = (prefix: string, suffix: string = '', defaultText: string = '') => {
-    const textarea = textareaRef.current
-    if (!textarea) return
+  useEffect(() => {
+    const editor = editorRef.current
+    if (!editor || serializeArticleEditorContent(editor) === value) return
+    renderArticleEditorContent(editor, value)
+  }, [value])
 
-    const start = textarea.selectionStart
-    const end = textarea.selectionEnd
-    const selectedText = value.substring(start, end) || defaultText
-
-    const replacement = `${prefix}${selectedText}${suffix}`
-    const newValue = value.substring(0, start) + replacement + value.substring(end)
-
-    onChange(newValue)
-
-    setTimeout(() => {
-      textarea.focus()
-      textarea.setSelectionRange(
-        start + prefix.length,
-        start + prefix.length + selectedText.length
-      )
-    }, 50)
+  const updateEditorValue = () => {
+    const editor = editorRef.current
+    if (!editor) return
+    editor.dataset.empty = String(!editor.textContent?.trim() && !editor.querySelector('img, hr'))
+    onChange(serializeArticleEditorContent(editor))
   }
 
-  const insertLinePrefix = (prefix: string) => {
-    const textarea = textareaRef.current
-    if (!textarea) return
+  const saveEditorSelection = () => {
+    const editor = editorRef.current
+    const selection = window.getSelection()
+    if (!editor || !selection?.rangeCount) return
 
-    const start = textarea.selectionStart
-    const lineStart = value.lastIndexOf('\n', start - 1) + 1
-    const lineEnd = value.indexOf('\n', start)
-    const currentLine = value.substring(lineStart, lineEnd === -1 ? value.length : lineEnd)
+    const range = selection.getRangeAt(0)
+    if (editor.contains(range.commonAncestorContainer)) {
+      savedRangeRef.current = range.cloneRange()
+    }
+  }
 
-    const newLine = `${prefix}${currentLine.replace(/^(\s*#+\s*|\s*[-*]\s*|\s*\d+\.\s*|\s*>\s*)/, '')}`
-    const newValue =
-      value.substring(0, lineStart) +
-      newLine +
-      value.substring(lineEnd === -1 ? value.length : lineEnd)
+  const preserveEditorSelection = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.preventDefault()
+    saveEditorSelection()
+  }
 
-    onChange(newValue)
+  const restoreEditorSelection = (editor: HTMLDivElement): Range => {
+    const selection = window.getSelection()
+    const savedRange = savedRangeRef.current
+    if (savedRange && editor.contains(savedRange.commonAncestorContainer)) {
+      selection?.removeAllRanges()
+      selection?.addRange(savedRange)
+      return savedRange
+    }
 
-    setTimeout(() => {
-      textarea.focus()
-    }, 50)
+    const range = document.createRange()
+    range.selectNodeContents(editor)
+    range.collapse(false)
+    selection?.removeAllRanges()
+    selection?.addRange(range)
+    return range
+  }
+
+  const runEditorCommand = (command: string, argument?: string) => {
+    const editor = editorRef.current
+    if (!editor) return
+    editor.focus()
+    restoreEditorSelection(editor)
+    document.execCommand(command, false, argument)
+    updateEditorValue()
+    saveEditorSelection()
+  }
+
+  const insertNodeAtSelection = (node: Node) => {
+    const editor = editorRef.current
+    if (!editor) return
+
+    editor.focus()
+    const range = restoreEditorSelection(editor)
+    range.deleteContents()
+    const lastInsertedNode =
+      node.nodeType === Node.DOCUMENT_FRAGMENT_NODE ? node.lastChild : node
+    range.insertNode(node)
+
+    const selection = window.getSelection()
+    const caret = document.createRange()
+    if (lastInsertedNode?.parentNode) {
+      caret.setStartAfter(lastInsertedNode)
+    } else {
+      caret.selectNodeContents(editor)
+      caret.collapse(false)
+    }
+    caret.collapse(true)
+    selection?.removeAllRanges()
+    selection?.addRange(caret)
+    savedRangeRef.current = caret.cloneRange()
+    updateEditorValue()
+  }
+
+  const insertLink = (label: string, href: string, replaceSelection = false) => {
+    const safeHref = safeMarkdownUrl(href)
+    if (!safeHref) return
+
+    const editor = editorRef.current
+    if (!editor) return
+
+    editor.focus()
+    const range = restoreEditorSelection(editor)
+
+    if (!range.collapsed && !replaceSelection) {
+      document.execCommand('createLink', false, safeHref)
+      saveEditorSelection()
+    } else {
+      range.deleteContents()
+      const link = document.createElement('a')
+      link.setAttribute('href', safeHref)
+      link.textContent = label
+      range.insertNode(link)
+
+      const caret = document.createRange()
+      caret.setStartAfter(link)
+      caret.collapse(true)
+      const selection = window.getSelection()
+      selection?.removeAllRanges()
+      selection?.addRange(caret)
+      savedRangeRef.current = caret.cloneRange()
+    }
+
+    updateEditorValue()
   }
 
   const handleInsertWhatsAppCTA = () => {
     const encodedMessage = encodeURIComponent(`${waCustomMessage}: ${waProductName}`)
     const waUrl = `https://wa.me/${WHATSAPP_CONCIERGE_NUMBER}?text=${encodedMessage}`
-    const markdownWaBtn = `\n\n[${waButtonLabel}](${waUrl})\n\n`
-
-    const textarea = textareaRef.current
-    if (textarea) {
-      const start = textarea.selectionStart
-      const newValue = value.substring(0, start) + markdownWaBtn + value.substring(start)
-      onChange(newValue)
-    } else {
-      onChange(value + markdownWaBtn)
-    }
-
+    insertLink(waButtonLabel.trim() || 'Book a private fitting', waUrl, true)
     setIsWaModalOpen(false)
   }
 
+  const handleInsertLink = () => {
+    const selectedText = savedRangeRef.current?.toString().trim() ?? ''
+    const label = linkLabel.trim() || selectedText || 'Explore Gown Collection'
+    insertLink(label, linkUrl, Boolean(selectedText && label !== selectedText))
+    setIsLinkModalOpen(false)
+  }
+
+  const openLinkModal = () => {
+    setLinkLabel(savedRangeRef.current?.toString().trim() ?? '')
+    setLinkUrl('https://elinboendbridal.com')
+    setIsLinkModalOpen(true)
+  }
+
+  const handlePaste = (event: React.ClipboardEvent<HTMLDivElement>) => {
+    const html = event.clipboardData.getData('text/html')
+    if (!html) return
+
+    event.preventDefault()
+    const parsed = new DOMParser().parseFromString(html, 'text/html')
+    const fragment = document.createDocumentFragment()
+    fragment.append(...Array.from(parsed.body.childNodes).flatMap(sanitizePastedNode))
+    if (fragment.childNodes.length) insertNodeAtSelection(fragment)
+  }
+
+  const toolbarButtonProps = {
+    type: 'button' as const,
+    variant: 'ghost' as const,
+    size: 'sm' as const,
+    onMouseDown: preserveEditorSelection,
+    className: 'h-9 min-w-9 px-2 text-stone-700 hover:bg-stone-200 hover:text-stone-900',
+  }
+
   return (
-    <div className="border border-stone-300 rounded-xl overflow-hidden bg-white shadow-xs">
-      {/* Substack-Style Formatting Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-1 p-2 bg-stone-50 border-b border-stone-200">
-        <div className="flex flex-wrap items-center gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => insertFormatting('**', '**', 'bold text')}
-            title="Bold"
-            className="h-8 px-2 text-stone-700 hover:bg-stone-200 hover:text-stone-900"
-          >
-            <Bold className="w-4 h-4" />
-          </Button>
+    <div className="overflow-hidden rounded-xl border border-stone-300 bg-white shadow-xs">
+      <div className="flex flex-wrap items-center gap-1 border-b border-stone-200 bg-stone-50 p-2">
+        <Button
+          {...toolbarButtonProps}
+          onClick={() => runEditorCommand('bold')}
+          aria-label="Bold"
+          title="Bold"
+        >
+          <Bold className="h-4 w-4" />
+        </Button>
+        <Button
+          {...toolbarButtonProps}
+          onClick={() => runEditorCommand('italic')}
+          aria-label="Italic"
+          title="Italic"
+        >
+          <Italic className="h-4 w-4" />
+        </Button>
 
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => insertFormatting('*', '*', 'italic text')}
-            title="Italic"
-            className="h-8 px-2 text-stone-700 hover:bg-stone-200 hover:text-stone-900"
-          >
-            <Italic className="w-4 h-4" />
-          </Button>
+        <div className="mx-1 h-5 w-px bg-stone-300" />
 
-          <div className="h-4 w-px bg-stone-300 mx-1" />
+        <Button
+          {...toolbarButtonProps}
+          onClick={() => runEditorCommand('formatBlock', 'H2')}
+          aria-label="Heading 2"
+          title="Heading 2"
+        >
+          <Heading2 className="h-4 w-4" />
+        </Button>
+        <Button
+          {...toolbarButtonProps}
+          onClick={() => runEditorCommand('formatBlock', 'H3')}
+          aria-label="Heading 3"
+          title="Heading 3"
+        >
+          <Heading3 className="h-4 w-4" />
+        </Button>
+        <Button
+          {...toolbarButtonProps}
+          onClick={() => runEditorCommand('formatBlock', 'BLOCKQUOTE')}
+          aria-label="Quote"
+          title="Quote"
+        >
+          <Quote className="h-4 w-4" />
+        </Button>
+        <Button
+          {...toolbarButtonProps}
+          onClick={() => runEditorCommand('insertUnorderedList')}
+          aria-label="Bulleted list"
+          title="Bulleted list"
+        >
+          <List className="h-4 w-4" />
+        </Button>
+        <Button
+          {...toolbarButtonProps}
+          onClick={() => runEditorCommand('insertOrderedList')}
+          aria-label="Numbered list"
+          title="Numbered list"
+        >
+          <ListOrdered className="h-4 w-4" />
+        </Button>
+        <Button
+          {...toolbarButtonProps}
+          onClick={openLinkModal}
+          aria-label="Insert website link"
+          title="Insert website link"
+        >
+          <LinkIcon className="h-4 w-4" />
+        </Button>
+        <Button
+          {...toolbarButtonProps}
+          onClick={() => runEditorCommand('insertHorizontalRule')}
+          aria-label="Section divider"
+          title="Section divider"
+        >
+          <Minus className="h-4 w-4" />
+        </Button>
 
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => insertLinePrefix('## ')}
-            title="Heading 2 (H2)"
-            className="h-8 px-2 text-xs font-bold text-stone-700 hover:bg-stone-200 hover:text-stone-900"
-          >
-            <Heading2 className="w-4 h-4" />
-          </Button>
+        <div className="mx-1 h-5 w-px bg-stone-300" />
 
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => insertLinePrefix('### ')}
-            title="Heading 3 (H3)"
-            className="h-8 px-2 text-xs font-bold text-stone-700 hover:bg-stone-200 hover:text-stone-900"
-          >
-            <Heading3 className="w-4 h-4" />
-          </Button>
-
-          <div className="h-4 w-px bg-stone-300 mx-1" />
-
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => insertLinePrefix('> ')}
-            title="Editorial Quote"
-            className="h-8 px-2 text-stone-700 hover:bg-stone-200 hover:text-stone-900"
-          >
-            <Quote className="w-4 h-4" />
-          </Button>
-
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => insertLinePrefix('- ')}
-            title="Bullet List"
-            className="h-8 px-2 text-stone-700 hover:bg-stone-200 hover:text-stone-900"
-          >
-            <List className="w-4 h-4" />
-          </Button>
-
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => insertLinePrefix('1. ')}
-            title="Numbered List"
-            className="h-8 px-2 text-stone-700 hover:bg-stone-200 hover:text-stone-900"
-          >
-            <ListOrdered className="w-4 h-4" />
-          </Button>
-
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() =>
-              insertFormatting('[', '](https://elinboendbridal.com)', 'Explore Gown Collection')
-            }
-            title="Insert Website Link"
-            className="h-8 px-2 text-stone-700 hover:bg-stone-200 hover:text-stone-900"
-          >
-            <LinkIcon className="w-4 h-4" />
-          </Button>
-
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => insertFormatting('\n\n---\n\n')}
-            title="Section Divider"
-            className="h-8 px-2 text-stone-700 hover:bg-stone-200 hover:text-stone-900"
-          >
-            <Minus className="w-4 h-4" />
-          </Button>
-
-          <div className="h-4 w-px bg-stone-300 mx-1" />
-
-          {/* Instant WhatsApp Concierge CTA Button Builder */}
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => setIsWaModalOpen(true)}
-            className="h-8 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs rounded-lg gap-1.5 shadow-xs"
-          >
-            <MessageCircle className="w-3.5 h-3.5" />
-            <span>+ WhatsApp Concierge CTA</span>
-          </Button>
-        </div>
-
-        {/* View Mode Toggle */}
-        <div className="flex items-center gap-1 bg-white p-0.5 rounded-lg border border-stone-200 text-xs">
-          <button
-            type="button"
-            onClick={() => setEditorMode('write')}
-            className={`px-2.5 py-1 rounded-md transition-colors flex items-center gap-1 cursor-pointer ${
-              editorMode === 'write'
-                ? 'bg-pink-50 text-pink-700 font-bold'
-                : 'text-stone-600 hover:text-stone-900'
-            }`}
-          >
-            <Edit3 className="w-3.5 h-3.5" /> Write
-          </button>
-          <button
-            type="button"
-            onClick={() => setEditorMode('preview')}
-            className={`px-2.5 py-1 rounded-md transition-colors flex items-center gap-1 cursor-pointer ${
-              editorMode === 'preview'
-                ? 'bg-pink-50 text-pink-700 font-bold'
-                : 'text-stone-600 hover:text-stone-900'
-            }`}
-          >
-            <Eye className="w-3.5 h-3.5" /> Article Preview
-          </button>
-        </div>
+        <Button
+          type="button"
+          size="sm"
+          onMouseDown={preserveEditorSelection}
+          onClick={() => setIsWaModalOpen(true)}
+          className="h-9 gap-1.5 rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white shadow-xs hover:bg-emerald-800"
+        >
+          <MessageCircle className="h-3.5 w-3.5" />
+          <span>WhatsApp CTA</span>
+        </Button>
       </div>
 
-      {/* Canvas Area */}
-      {editorMode === 'write' ? (
-        <textarea
-          ref={textareaRef}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={placeholder}
-          rows={14}
-          className="w-full p-4 font-sans text-sm text-stone-800 leading-relaxed bg-white focus:outline-none resize-y min-h-[300px]"
-        />
-      ) : (
-        <div className="p-6 bg-stone-50 min-h-[300px] max-h-[500px] overflow-y-auto space-y-3 font-sans text-sm leading-relaxed text-stone-800">
-          <div className="flex items-center justify-between pb-3 border-b border-stone-200">
-            <span className="text-xs font-bold uppercase text-pink-600 tracking-wider">
-              Live Bridal Journal Preview
-            </span>
-            <span className="text-xs text-stone-500 font-mono">
-              {wordCount} words | ~{readingTimeMinutes} min read
-            </span>
-          </div>
+      <div
+        ref={editorRef}
+        contentEditable
+        suppressContentEditableWarning
+        role="textbox"
+        aria-label="Article content"
+        aria-multiline="true"
+        data-empty="true"
+        data-placeholder={placeholder}
+        className="article-editor-content"
+        onInput={updateEditorValue}
+        onPaste={handlePaste}
+        onMouseUp={saveEditorSelection}
+        onKeyUp={saveEditorSelection}
+      />
 
-          <div className="bg-white p-6 rounded-xl border border-stone-200 shadow-xs space-y-4">
-            {value ? (
-              value.split('\n').map((line, idx) => {
-                const trimmed = line.trim()
-                if (!trimmed) return <div key={idx} className="h-2" />
-                if (trimmed.startsWith('# '))
-                  return (
-                    <h1 key={idx} className="font-bold text-2xl text-stone-900 border-b pb-2">
-                      {trimmed.slice(2)}
-                    </h1>
-                  )
-                if (trimmed.startsWith('## '))
-                  return (
-                    <h2 key={idx} className="font-bold text-xl text-stone-900 pt-3">
-                      {trimmed.slice(3)}
-                    </h2>
-                  )
-                if (trimmed.startsWith('### '))
-                  return (
-                    <h3 key={idx} className="font-bold text-lg text-stone-900 pt-2">
-                      {trimmed.slice(4)}
-                    </h3>
-                  )
-                if (trimmed.startsWith('> '))
-                  return (
-                    <blockquote
-                      key={idx}
-                      className="p-3 bg-pink-50 border-l-4 border-pink-500 italic text-stone-800 text-xs rounded-r-lg"
-                    >
-                      {trimmed.slice(2)}
-                    </blockquote>
-                  )
-                if (trimmed === '---') return <hr key={idx} className="my-4 border-stone-200" />
-                if (trimmed.includes('wa.me')) {
-                  const match = trimmed.match(/^\[(.*?)\]\((.*?)\)$/)
-                  if (match) {
-                    return (
-                      <div key={idx} className="my-2">
-                        <a
-                          href={match[2]}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs shadow-xs hover:bg-emerald-700"
-                        >
-                          💬 {match[1]}
-                        </a>
-                      </div>
-                    )
-                  }
-                }
-                return (
-                  <p key={idx} className="text-stone-700 leading-relaxed text-left">
-                    {trimmed}
-                  </p>
-                )
-              })
-            ) : (
-              <p className="text-stone-400 italic text-center py-8">
-                No article content yet. Switch to Write mode to compose your article.
-              </p>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Editor Footer Stats */}
-      <div className="flex items-center justify-between px-4 py-2 bg-stone-50 border-t border-stone-200 text-xs text-stone-500 font-mono">
+      <div className="flex items-center justify-between border-t border-stone-200 bg-stone-50 px-4 py-2 text-xs font-mono text-stone-500">
         <div className="flex items-center gap-4">
           <span>
             Words: <strong>{wordCount}</strong>
@@ -353,62 +374,109 @@ export const RichArticleEditor: React.FC<RichArticleEditorProps> = ({
             Characters: <strong>{charCount}</strong>
           </span>
         </div>
-        <div className="flex items-center gap-1 text-pink-600 font-semibold">
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>Bridal Editorial Markdown Editor</span>
+        <div className="flex items-center gap-1 font-semibold text-pink-600">
+          <Sparkles className="h-3.5 w-3.5" />
+          <span>Visual editor - ~{readingTimeMinutes} min read</span>
         </div>
       </div>
 
-      {/* WhatsApp Concierge CTA Generator Dialog */}
+      <Dialog open={isLinkModalOpen} onOpenChange={setIsLinkModalOpen}>
+        <DialogContent className="bg-white sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-stone-900">Insert Article Link</DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2 text-xs">
+            <div className="space-y-1.5">
+              <Label className="font-bold text-stone-700">Link text</Label>
+              <Input
+                value={linkLabel}
+                onChange={(event) => setLinkLabel(event.target.value)}
+                placeholder="Select text first, or enter a link label"
+                className="border-stone-300 bg-white text-xs"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="font-bold text-stone-700">Destination URL</Label>
+              <Input
+                value={linkUrl}
+                onChange={(event) => setLinkUrl(event.target.value)}
+                placeholder="https://example.com"
+                className="border-stone-300 bg-white text-xs"
+              />
+              <p className="text-[11px] text-stone-500">
+                Use an HTTPS URL, email link, or a page on this website.
+              </p>
+            </div>
+          </div>
+
+          <DialogFooter className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setIsLinkModalOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={!safeMarkdownUrl(linkUrl)}
+              onClick={handleInsertLink}
+              className="bg-primary-700 text-white hover:bg-primary-800"
+            >
+              Insert Link
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={isWaModalOpen} onOpenChange={setIsWaModalOpen}>
-        <DialogContent className="sm:max-w-md bg-white">
+        <DialogContent className="bg-white sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-stone-900">
-              <MessageCircle className="w-5 h-5 text-emerald-600" />
-              Insert WhatsApp Concierge CTA Button
+              <MessageCircle className="h-5 w-5 text-emerald-600" />
+              Insert WhatsApp Concierge Button
             </DialogTitle>
           </DialogHeader>
 
           <div className="space-y-4 py-2 text-xs">
             <div className="space-y-1.5">
-              <Label className="font-bold text-stone-700">Button Label Text</Label>
+              <Label className="font-bold text-stone-700">Button label</Label>
               <Input
                 value={waButtonLabel}
-                onChange={(e) => setWaButtonLabel(e.target.value)}
+                onChange={(event) => setWaButtonLabel(event.target.value)}
                 placeholder="Book Private Fitting via WhatsApp"
-                className="text-xs bg-white border-stone-300"
+                className="border-stone-300 bg-white text-xs"
               />
             </div>
-
             <div className="space-y-1.5">
-              <Label className="font-bold text-stone-700">Gown / Service Reference</Label>
+              <Label className="font-bold text-stone-700">Gown or service</Label>
               <Input
                 value={waProductName}
-                onChange={(e) => setWaProductName(e.target.value)}
+                onChange={(event) => setWaProductName(event.target.value)}
                 placeholder="The Aurelia French Lace Ballgown"
-                className="text-xs bg-white border-stone-300"
+                className="border-stone-300 bg-white text-xs"
               />
             </div>
-
             <div className="space-y-1.5">
-              <Label className="font-bold text-stone-700">Pre-filled Bride Message</Label>
+              <Label className="font-bold text-stone-700">Pre-filled message</Label>
               <Input
                 value={waCustomMessage}
-                onChange={(e) => setWaCustomMessage(e.target.value)}
+                onChange={(event) => setWaCustomMessage(event.target.value)}
                 placeholder="Hello Elinboend Bridal, I would like to book a fitting for..."
-                className="text-xs bg-white border-stone-300"
+                className="border-stone-300 bg-white text-xs"
               />
             </div>
-
-            <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl space-y-1">
-              <span className="text-[11px] font-bold text-emerald-800 uppercase tracking-wider block">
-                Live Button Preview (+62 878-8011-1169):
+            <div className="space-y-1 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+              <span className="block text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+                Button preview
               </span>
-              <div className="pt-1">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-bold text-xs shadow-xs">
-                  💬 {waButtonLabel}
-                </span>
-              </div>
+              <span className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white">
+                <MessageCircle className="h-3.5 w-3.5" />
+                {waButtonLabel || 'Book a private fitting'}
+              </span>
             </div>
           </div>
 
@@ -425,7 +493,7 @@ export const RichArticleEditor: React.FC<RichArticleEditorProps> = ({
               type="button"
               size="sm"
               onClick={handleInsertWhatsAppCTA}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+              className="bg-emerald-700 text-white hover:bg-emerald-800"
             >
               Insert into Article
             </Button>
@@ -435,4 +503,3 @@ export const RichArticleEditor: React.FC<RichArticleEditorProps> = ({
     </div>
   )
 }
-

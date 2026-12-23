@@ -24,6 +24,10 @@ insert into public.products (
 ('05853fdd-840a-4d5c-9ba4-38e557f16c2d', 'EB-008', 'Rosalind Pastel Rose Bridesmaid Gown', 'rosalind-pastel-rose-bridesmaid-gown', 'party_dress', 'A-Line', 'Bridesmaid', 'Dusty Rose', '#E2B2B8', 'Italian Chiffon & Pleated Bodice', 'Airy and romantic, Rosalind is designed for bridesmaids who desire elegance with effortless comfort throughout a full wedding celebration.', 1800000, 2200000, 5500000, null, 500000, true, true, 'Bridesmaid Favorite', array['XS', 'S', 'M', 'L', 'XL']::text[], array['https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=800&q=80']::text[], 4.8, 19, 17, true, 'EB_ATELIER', 'next_day', true, '2026-11-01T10:00:00Z')
 on conflict (slug) do nothing;
 
+update public.products
+set is_purchase_available = false
+where is_purchase_available is distinct from false;
+
 insert into public.articles (
   title, slug, meta_title, meta_description, focus_keyword, canonical_url,
   excerpt, content, cover_image, cover_image_alt, category, tags,

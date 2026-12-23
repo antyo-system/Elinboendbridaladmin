@@ -1,13 +1,13 @@
 {
   "name": "elinboendbridaladmin",
   "private": true,
-  "version": "0.3.4",
+  "version": "0.8.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types --test src/utils/bridalPricing.test.ts src/utils/seoUtils.test.ts"
+    "test": "node --experimental-strip-types --test src/utils/bridalPricing.test.ts src/utils/seoUtils.test.ts src/utils/colorUtils.test.ts src/utils/productMedia.test.ts src/utils/articleMarkdown.test.ts"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.7",

@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.3.4'
+export const APP_VERSION = '0.8.0'
 
 export interface ChangelogItem {
   version: string
@@ -8,6 +8,60 @@ export interface ChangelogItem {
 }
 
 export const CHANGELOG: ChangelogItem[] = [
+  {
+    version: '0.8.0',
+    date: '2026-12-24',
+    title: 'Product Specification Visibility',
+    changes: [
+      'Added independent storefront visibility controls for Silhouette and Occasion.',
+      'Persisted visibility settings in Supabase; existing products remain visible by default.',
+    ],
+  },
+  {
+    version: '0.7.0',
+    date: '2026-12-24',
+    title: 'Custom Product Specifications',
+    changes: [
+      'Made Silhouette and Occasion optional, with editable text fields and suggestions instead of fixed-only dropdowns.',
+      'Show custom values in product details and filters; leave unspecified values blank without displaying misleading defaults.',
+    ],
+  },
+  {
+    version: '0.6.0',
+    date: '2026-12-24',
+    title: 'Visual Article Editor',
+    changes: [
+      'Replaced Markdown source typing and the separate editor preview mode with a formatted, directly editable article canvas.',
+      'Added native rich-text formatting, safe rich-text paste, and Markdown-compatible saving for the storefront.',
+    ],
+  },
+  {
+    version: '0.5.1',
+    date: '2026-12-24',
+    title: 'Formatted Article Previews',
+    changes: [
+      'Render article Markdown as formatted headings, paragraphs, lists, quotes, links, and images in the admin preview and live editor.',
+      'Reject unsafe Markdown link and image protocols instead of treating article content as HTML.',
+    ],
+  },
+  {
+    version: '0.5.0',
+    date: '2026-12-24',
+    title: 'Product Photo Gallery & Video Upload',
+    changes: [
+      'Expanded product media management to 8 photos and 1 MP4/WebM video with reordering, cover selection, replacement, and removal.',
+      'Added Supabase video URL storage and a 20MB media bucket limit with a migration for existing projects.',
+    ],
+  },
+  {
+    version: '0.4.0',
+    date: '2026-12-24',
+    title: 'Rental-Only Product Catalog',
+    changes: [
+      'Removed custom purchase pricing and fabric inputs/details from the admin product catalog and dashboard.',
+      'Disabled purchase availability while preserving legacy database price columns and values for compatibility.',
+    ],
+  },
   {
     version: '0.3.4',
     date: '2026-11-23',

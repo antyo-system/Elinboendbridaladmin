@@ -2,7 +2,6 @@ import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Dress,
-  CurrencyCircleDollar,
   Article as ArticleIcon,
   Eye,
   EyeSlash,
@@ -77,16 +76,6 @@ export default function Dashboard() {
       toneText: 'text-emerald-700',
       trendClass: 'text-emerald-600',
       icon: TrendUp,
-      isLoading: isProductsLoading,
-    },
-    {
-      label: language === 'id' ? 'Rata-rata Custom Beli' : 'Avg. Custom Purchase Price',
-      value: hideNominal ? 'Rp •••••••' : formatRp(catalogStats.avgPurchasePrice),
-      trend: `${catalogStats.liveCount} Live on Website · ${catalogStats.offlineCount} Offline`,
-      toneBg: 'bg-blue-50',
-      toneText: 'text-blue-700',
-      trendClass: 'text-blue-600',
-      icon: CurrencyCircleDollar,
       isLoading: isProductsLoading,
     },
     {

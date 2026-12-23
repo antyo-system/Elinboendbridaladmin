@@ -40,8 +40,8 @@ Build feature by feature with these additional steps:
 ## Project Overview
 We are building **Elinboend Bridal (Admin Panel)**, a dedicated internal management web application for **Elinboend Bridal — Exclusive Wedding Gowns & Party Dresses** (`+62 878-8011-1169`).
 This repository follows the clean visual layout of the `kembangseladang` admin panel, purposefully stripped down to **3 core operational modules**:
-1. **Dashboard** (`/`) — Catalog overview, Rental vs. Custom Purchase pricing metrics, Website Visitor & WhatsApp Concierge conversion analytics, and Quick Actions.
-2. **Products** (`/products`) — Couture catalog & pricing management for Wedding Gowns & Party Dresses (3-Day Rental Price, Custom Purchase Price, Refundable Security Deposit, Silhouette, Occasion, Fabric, Color Swatch, Available Sizes `XS`–`Custom`, Google Merchant / Local Inventory attributes, and Media Library). **No Flash Sale or flower-shop complexity.**
+1. **Dashboard** (`/`) — Rental catalog overview, Website Visitor & WhatsApp Concierge conversion analytics, and Quick Actions.
+2. **Products** (`/products`) — Couture rental catalog management for Wedding Gowns & Party Dresses (3-Day Rental Price, Refundable Security Deposit, Silhouette, Occasion, Color Swatch, Available Sizes `XS`–`Custom`, Google Merchant / Local Inventory attributes, and an 8-photo/1-video media gallery). **No custom purchase, fabric field, Flash Sale, or flower-shop complexity.**
 3. **Articles & Blog** (`/articles`) — Editorial Bridal Journal & SEO CMS with inline Substack-style editor, live Google SERP preview, SEO Score Auditor (`0–100`), WhatsApp Concierge CTA builder, and Gown Cross-Sell selector.
 
 ### Product Identity & Brand Core

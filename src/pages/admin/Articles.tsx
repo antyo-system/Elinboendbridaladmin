@@ -48,6 +48,7 @@ import { ARTICLE_CATEGORIES } from '@/constants/bridalOptions'
 import { slugify, calculateReadingTime, calculateSEOScore } from '@/utils/seoUtils'
 import { formatRp } from '@/utils/bridalPricing'
 import { RichArticleEditor } from '@/components/admin/RichArticleEditor'
+import { ArticleMarkdown } from '@/components/admin/ArticleMarkdown'
 
 const DEFAULT_FORM_DATA: ArticleFormData = {
   title: '',
@@ -1281,9 +1282,7 @@ export default function AdminArticles() {
               <span>•</span>
               <span>{formData.reading_time_minutes} min read</span>
             </div>
-            <div className="prose prose-sm max-w-none space-y-2 text-sm text-stone-700 whitespace-pre-line leading-relaxed">
-              {formData.content}
-            </div>
+            <ArticleMarkdown content={formData.content} />
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsPreviewOpen(false)}>

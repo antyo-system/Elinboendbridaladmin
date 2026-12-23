@@ -64,6 +64,8 @@ create table if not exists public.products (
     check (product_type in ('wedding_gown', 'party_dress')),
   silhouette text not null default 'Ballgown',
   occasion text not null default 'Holy Matrimony',
+  show_silhouette boolean not null default true,
+  show_occasion boolean not null default true,
   color_name text not null default 'Ivory',
   color_hex text not null default '#F5EDE6',
   fabric text not null default '',
@@ -75,11 +77,12 @@ create table if not exists public.products (
   original_purchase_price bigint,
   security_deposit bigint not null default 0,
   is_rental_available boolean not null default true,
-  is_purchase_available boolean not null default true,
+  is_purchase_available boolean not null default false,
 
   badge_label text not null default '',
   sizes_available text[] not null default array['XS', 'S', 'M', 'L', 'Custom'],
   images text[] not null default '{}',
+  video_url text,
 
   rating numeric(2, 1) not null default 5.0,
   reviews_count integer not null default 0,
@@ -93,6 +96,11 @@ create table if not exists public.products (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.products
+  add column if not exists show_silhouette boolean not null default true;
+alter table public.products
+  add column if not exists show_occasion boolean not null default true;
 
 create index if not exists products_live_created_idx
   on public.products (is_live, created_at desc);
@@ -221,12 +229,13 @@ create policy "Admin delete articles"
   using (public.is_admin());
 
 -- --------------------------------------------------------------------
--- 5. Media Storage (gown photos & article covers)
+-- 5. Media Storage (product photos/videos & article covers)
 --    Public bucket for reading; only admins can upload / replace / delete.
 -- --------------------------------------------------------------------
-insert into storage.buckets (id, name, public)
-values ('media', 'media', true)
-on conflict (id) do update set public = true;
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('media', 'media', true, 20971520)
+on conflict (id) do update
+set public = true, file_size_limit = excluded.file_size_limit;
 
 drop policy if exists "Public read media" on storage.objects;
 create policy "Public read media"

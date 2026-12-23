@@ -1,18 +1,7 @@
 export type ProductType = 'wedding_gown' | 'party_dress'
 
-export type SilhouetteType =
-  | 'Ballgown'
-  | 'A-Line'
-  | 'Mermaid'
-  | 'Sheath / Column'
-  | 'Modern Kebaya'
-
-export type OccasionType =
-  | 'Holy Matrimony'
-  | 'Wedding Reception'
-  | 'Evening Gala'
-  | 'Bridesmaid'
-  | 'Engagement / Sangjit'
+export type SilhouetteType = string
+export type OccasionType = string
 
 export type SizeOption = 'XS' | 'S' | 'M' | 'L' | 'XL' | 'Custom'
 
@@ -24,18 +13,17 @@ export interface BridalProduct {
   product_type: ProductType
   silhouette: SilhouetteType
   occasion: OccasionType
+  show_silhouette?: boolean
+  show_occasion?: boolean
   color_name: string
   color_hex: string
-  fabric: string
   rental_price: number
   original_rental_price?: number | null
-  purchase_price: number
-  original_purchase_price?: number | null
   security_deposit: number
   is_rental_available: boolean
-  is_purchase_available: boolean
   badge_label?: string
   images: string[]
+  video_url?: string | null
   description: string
   rating: number
   reviews_count: number

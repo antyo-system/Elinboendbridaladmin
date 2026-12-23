@@ -17,15 +17,12 @@ import type {
   BridalProduct,
   BridalProductInput,
   ProductType,
-  SilhouetteType,
-  OccasionType,
 } from '../../types/product'
 import {
   SILHOUETTE_OPTIONS,
   OCCASION_OPTIONS,
   SIZE_OPTIONS,
   COLOR_PRESETS,
-  FABRIC_SUGGESTIONS,
   BADGE_SUGGESTIONS,
 } from '../../constants/bridalOptions'
 import {
@@ -34,6 +31,14 @@ import {
   generateProductCode,
   generateAutoProductTitle,
 } from '../../utils/bridalPricing'
+import { getColorNameSuggestion, normalizeHexColor } from '../../utils/colorUtils'
+import {
+  MAX_PRODUCT_IMAGES,
+  moveProductImage,
+  validateProductImage,
+  validateProductVideo,
+  validateProductVideoDuration,
+} from '../../utils/productMedia'
 import { slugify } from '../../utils/seoUtils'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -66,6 +71,30 @@ import { motion, AnimatePresence } from 'framer-motion'
 const PLACEHOLDER_IMAGE =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23d6d3d1'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='1' d='M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z' /%3E%3C/svg%3E"
 
+function readVideoDuration(file: File): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const video = document.createElement('video')
+    const objectUrl = URL.createObjectURL(file)
+    const cleanup = () => {
+      video.onloadedmetadata = null
+      video.onerror = null
+      URL.revokeObjectURL(objectUrl)
+    }
+
+    video.preload = 'metadata'
+    video.onloadedmetadata = () => {
+      const duration = video.duration
+      cleanup()
+      resolve(duration)
+    }
+    video.onerror = () => {
+      cleanup()
+      reject(new Error('Could not read video duration. Please try another file.'))
+    }
+    video.src = objectUrl
+  })
+}
+
 export default function AdminProducts() {
   const { data: products = [] } = useProducts()
   const addProductMutation = useAddProduct()
@@ -89,19 +118,17 @@ export default function AdminProducts() {
   const [formProductType, setFormProductType] = useState<ProductType>('wedding_gown')
   const [formCode, setFormCode] = useState('')
   const [formTitle, setFormTitle] = useState('')
-  const [formSilhouette, setFormSilhouette] = useState<SilhouetteType>('Ballgown')
-  const [formOccasion, setFormOccasion] = useState<OccasionType>('Holy Matrimony')
+  const [formSilhouette, setFormSilhouette] = useState('')
+  const [formOccasion, setFormOccasion] = useState('')
+  const [formShowSilhouette, setFormShowSilhouette] = useState(true)
+  const [formShowOccasion, setFormShowOccasion] = useState(true)
   const [formColorName, setFormColorName] = useState('Ivory & Warm Champagne')
   const [formColorHex, setFormColorHex] = useState('#F5EDE6')
-  const [formFabric, setFormFabric] = useState('French Chantilly Lace & Silk Organza')
   const [formBadge, setFormBadge] = useState('Best Seller')
   const [formRentalPrice, setFormRentalPrice] = useState<number>(5500000)
   const [formOrigRentalPrice, setFormOrigRentalPrice] = useState<string>('6800000')
-  const [formPurchasePrice, setFormPurchasePrice] = useState<number>(19500000)
-  const [formOrigPurchasePrice, setFormOrigPurchasePrice] = useState<string>('22000000')
   const [formDeposit, setFormDeposit] = useState<number>(1200000)
   const [formIsRentalAvail, setFormIsRentalAvail] = useState(true)
-  const [formIsPurchaseAvail, setFormIsPurchaseAvail] = useState(true)
   const [formRentedCount, setFormRentedCount] = useState<number>(0)
   const [formSizes, setFormSizes] = useState<string[]>(['XS', 'S', 'M', 'L', 'Custom'])
   const [formIsLive, setFormIsLive] = useState(true)
@@ -111,9 +138,12 @@ export default function AdminProducts() {
   const [formDescription, setFormDescription] = useState('')
 
   // Media Upload & Gallery Library States
-  const [imageFile, setImageFile] = useState<string>('')
-  const [secondaryImageUrl, setSecondaryImageUrl] = useState<string>('')
+  const [formImages, setFormImages] = useState<string[]>([])
+  const [formVideoUrl, setFormVideoUrl] = useState<string | null>(null)
   const [isDragging, setIsDragging] = useState(false)
+  const [draggedImageIndex, setDraggedImageIndex] = useState<number | null>(null)
+  const [imageToReplaceIndex, setImageToReplaceIndex] = useState<number | null>(null)
+  const [uploadingMediaStatus, setUploadingMediaStatus] = useState('')
   const [showLibraryModal, setShowLibraryModal] = useState(false)
 
   const openCreateForm = () => {
@@ -121,19 +151,17 @@ export default function AdminProducts() {
     setFormProductType('wedding_gown')
     setFormCode(generateProductCode('wedding_gown', products.length + 1))
     setFormTitle('')
-    setFormSilhouette('Ballgown')
-    setFormOccasion('Holy Matrimony')
+    setFormSilhouette('')
+    setFormOccasion('')
+    setFormShowSilhouette(true)
+    setFormShowOccasion(true)
     setFormColorName('Ivory & Warm Champagne')
     setFormColorHex('#F5EDE6')
-    setFormFabric('French Chantilly Lace & Silk Organza')
     setFormBadge('New Arrival')
     setFormRentalPrice(5500000)
     setFormOrigRentalPrice('6800000')
-    setFormPurchasePrice(19500000)
-    setFormOrigPurchasePrice('22000000')
     setFormDeposit(1200000)
     setFormIsRentalAvail(true)
-    setFormIsPurchaseAvail(true)
     setFormRentedCount(0)
     setFormSizes(['XS', 'S', 'M', 'L', 'Custom'])
     setFormIsLive(true)
@@ -141,8 +169,8 @@ export default function AdminProducts() {
     setFormPickupSla('3_day')
     setFormInStock(true)
     setFormDescription('')
-    setImageFile('')
-    setSecondaryImageUrl('')
+    setFormImages([])
+    setFormVideoUrl(null)
     setShowForm(true)
   }
 
@@ -151,23 +179,29 @@ export default function AdminProducts() {
     setFormProductType(product.product_type)
     setFormCode(product.code)
     setFormTitle(product.title)
-    setFormSilhouette(product.silhouette)
-    setFormOccasion(product.occasion)
-    setFormColorName(product.color_name)
+    setFormSilhouette(product.silhouette || '')
+    setFormOccasion(product.occasion || '')
+    setFormShowSilhouette(product.show_silhouette !== false)
+    setFormShowOccasion(product.show_occasion !== false)
+    const normalizedColorHex = normalizeHexColor(product.color_hex)
+    const matchingPreset = COLOR_PRESETS.find(
+      (color) => color.name.toLowerCase() === product.color_name.toLowerCase()
+    )
+    const hasPresetMismatch =
+      matchingPreset && normalizeHexColor(matchingPreset.hex) !== normalizedColorHex
+    setFormColorName(
+      hasPresetMismatch
+        ? getColorNameSuggestion(product.color_hex) || product.color_name
+        : product.color_name
+    )
     setFormColorHex(product.color_hex)
-    setFormFabric(product.fabric)
     setFormBadge(product.badge_label || '')
     setFormRentalPrice(product.rental_price)
     setFormOrigRentalPrice(
       product.original_rental_price ? String(product.original_rental_price) : ''
     )
-    setFormPurchasePrice(product.purchase_price)
-    setFormOrigPurchasePrice(
-      product.original_purchase_price ? String(product.original_purchase_price) : ''
-    )
     setFormDeposit(product.security_deposit)
     setFormIsRentalAvail(product.is_rental_available)
-    setFormIsPurchaseAvail(product.is_purchase_available)
     setFormRentedCount(product.rented_count || 0)
     setFormSizes(
       product.sizes_available && product.sizes_available.length > 0
@@ -179,8 +213,8 @@ export default function AdminProducts() {
     setFormPickupSla(product.pickup_sla || '3_day')
     setFormInStock(product.in_stock !== false)
     setFormDescription(product.description || '')
-    setImageFile(product.images?.[0] || '')
-    setSecondaryImageUrl(product.images?.[1] || '')
+    setFormImages(product.images || [])
+    setFormVideoUrl(product.video_url || null)
     setShowForm(true)
   }
 
@@ -190,32 +224,144 @@ export default function AdminProducts() {
     )
   }
 
-  const handleFiles = async (files: FileList | null) => {
-    const file = files?.[0]
-    if (!file) return
-    if (!file.type.startsWith('image/')) {
-      toast.error('Please upload an image file (JPG, PNG, WebP).')
+  const handleColorHexChange = (value: string) => {
+    setFormColorHex(value)
+    setFormColorName(getColorNameSuggestion(value) || 'Custom color')
+  }
+
+  const handleColorNameChange = (value: string) => {
+    const preset = COLOR_PRESETS.find(
+      (color) => color.name.toLowerCase() === value.trim().toLowerCase()
+    )
+
+    if (preset) {
+      setFormColorName(preset.name)
+      setFormColorHex(preset.hex)
       return
     }
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('Image is too large. Maximum size is 5MB.')
+
+    setFormColorName(value)
+  }
+
+  const handleImageFiles = async (
+    files: FileList | null,
+    replaceIndex: number | null = null
+  ) => {
+    const selectedFiles = Array.from(files || [])
+    if (selectedFiles.length === 0) return
+    if (uploadingMediaStatus) return
+
+    if (replaceIndex === null && formImages.length + selectedFiles.length > MAX_PRODUCT_IMAGES) {
+      const remaining = Math.max(0, MAX_PRODUCT_IMAGES - formImages.length)
+      toast.error(`You can add up to ${remaining} more photo${remaining === 1 ? '' : 's'}.`)
       return
     }
-    const toastId = toast.loading('Uploading gown photo...')
+
+    if (replaceIndex !== null && selectedFiles.length !== 1) {
+      toast.error('Choose one photo to replace the selected image.')
+      return
+    }
+
+    const invalidFile = selectedFiles
+      .map((file) => ({ file, error: validateProductImage(file) }))
+      .find(({ error }) => error)
+    if (invalidFile) {
+      toast.error(`${invalidFile.file.name}: ${invalidFile.error}`)
+      return
+    }
+
+    setUploadingMediaStatus('Preparing photo upload...')
     try {
-      const publicUrl = await uploadMediaFile(file, 'products')
-      setImageFile(publicUrl)
-      toast.success('Gown photo uploaded.', { id: toastId })
+      for (let index = 0; index < selectedFiles.length; index += 1) {
+        const file = selectedFiles[index]
+        setUploadingMediaStatus(`Uploading photo ${index + 1} of ${selectedFiles.length}...`)
+        const publicUrl = await uploadMediaFile(file, 'products')
+        if (replaceIndex === null) {
+          setFormImages((current) => [...current, publicUrl])
+        } else {
+          setFormImages((current) =>
+            current.map((image, currentIndex) =>
+              currentIndex === replaceIndex ? publicUrl : image
+            )
+          )
+        }
+      }
+      toast.success(
+        replaceIndex === null
+          ? `${selectedFiles.length} photo${selectedFiles.length === 1 ? '' : 's'} uploaded.`
+          : 'Photo replaced.'
+      )
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to upload image.', { id: toastId })
+      toast.error(err instanceof Error ? err.message : 'Failed to upload photo.')
+    } finally {
+      setUploadingMediaStatus('')
     }
+  }
+
+  const handleVideoFile = async (file: File | undefined) => {
+    if (!file || uploadingMediaStatus) return
+    const validationError = validateProductVideo(file)
+    if (validationError) {
+      toast.error(validationError)
+      return
+    }
+
+    setUploadingMediaStatus('Checking video...')
+    try {
+      const duration = await readVideoDuration(file)
+      const durationError = validateProductVideoDuration(duration)
+      if (durationError) {
+        toast.error(durationError)
+        return
+      }
+
+      setUploadingMediaStatus('Uploading video...')
+      const publicUrl = await uploadMediaFile(file, 'products')
+      setFormVideoUrl(publicUrl)
+      toast.success('Product video uploaded.')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to upload video.')
+    } finally {
+      setUploadingMediaStatus('')
+    }
+  }
+
+  const moveImage = (fromIndex: number, toIndex: number) => {
+    setFormImages((current) => moveProductImage(current, fromIndex, toIndex))
+  }
+
+  const addImageFromLibrary = (imageUrl: string) => {
+    if (formImages.includes(imageUrl)) {
+      toast.info('This photo is already in the gallery.')
+      return
+    }
+    if (formImages.length >= MAX_PRODUCT_IMAGES) {
+      toast.error(`A product can have up to ${MAX_PRODUCT_IMAGES} photos.`)
+      return
+    }
+    setFormImages((current) => [...current, imageUrl])
+    setShowLibraryModal(false)
+    toast.success('Photo added to gallery.')
   }
 
   const handleSaveProduct = async (e: FormEvent) => {
     e.preventDefault()
 
+    if (uploadingMediaStatus) {
+      toast.error('Please wait for media uploads to finish before saving.')
+      return
+    }
     if (!formTitle.trim()) {
       toast.error('Gown / Dress Name is required.')
+      return
+    }
+    if (!formColorName.trim()) {
+      toast.error('Color shade name is required.')
+      return
+    }
+    const normalizedColorHex = normalizeHexColor(formColorHex)
+    if (!normalizedColorHex) {
+      toast.error('Please enter a valid 3- or 6-digit HEX color code (e.g. #A7C7E7).')
       return
     }
     if (formSizes.length === 0) {
@@ -223,27 +369,26 @@ export default function AdminProducts() {
       return
     }
 
-    const imagesList = [imageFile.trim(), secondaryImageUrl.trim()].filter(Boolean)
+    const imagesList = formImages.map((image) => image.trim()).filter(Boolean)
 
     const payload: BridalProductInput = {
       code: formCode.trim() || generateProductCode(formProductType, products.length + 1),
       title: formTitle.trim(),
       slug: editingProduct?.slug || slugify(formTitle),
       product_type: formProductType,
-      silhouette: formSilhouette,
-      occasion: formOccasion,
-      color_name: formColorName.trim() || 'Ivory',
-      color_hex: formColorHex || '#F5EDE6',
-      fabric: formFabric.trim() || 'French Chantilly Lace',
+      silhouette: formSilhouette.trim(),
+      occasion: formOccasion.trim(),
+      show_silhouette: formShowSilhouette,
+      show_occasion: formShowOccasion,
+      color_name: formColorName.trim(),
+      color_hex: normalizedColorHex,
       rental_price: Number(formRentalPrice) || 0,
       original_rental_price: formOrigRentalPrice ? Number(formOrigRentalPrice) : null,
-      purchase_price: Number(formPurchasePrice) || 0,
-      original_purchase_price: formOrigPurchasePrice ? Number(formOrigPurchasePrice) : null,
       security_deposit: Number(formDeposit) || 0,
       is_rental_available: formIsRentalAvail,
-      is_purchase_available: formIsPurchaseAvail,
       badge_label: formBadge.trim(),
       images: imagesList,
+      video_url: formVideoUrl,
       description: formDescription.trim(),
       rating: editingProduct?.rating ?? 5.0,
       reviews_count: editingProduct?.reviews_count ?? 12,
@@ -288,6 +433,21 @@ export default function AdminProducts() {
   }
 
   // Filtered Products
+  const silhouetteFilterOptions = useMemo(
+    () =>
+      Array.from(new Set([...SILHOUETTE_OPTIONS, ...products.map((item) => item.silhouette)]))
+        .map((option) => option.trim())
+        .filter(Boolean),
+    [products]
+  )
+  const occasionFilterOptions = useMemo(
+    () =>
+      Array.from(new Set([...OCCASION_OPTIONS, ...products.map((item) => item.occasion)]))
+        .map((option) => option.trim())
+        .filter(Boolean),
+    [products]
+  )
+
   const filteredProducts = useMemo(() => {
     return products.filter((item) => {
       const q = searchQuery.toLowerCase().trim()
@@ -295,7 +455,6 @@ export default function AdminProducts() {
         !q ||
         item.title.toLowerCase().includes(q) ||
         item.code.toLowerCase().includes(q) ||
-        item.fabric.toLowerCase().includes(q) ||
         item.occasion.toLowerCase().includes(q) ||
         item.silhouette.toLowerCase().includes(q) ||
         item.description.toLowerCase().includes(q)
@@ -331,11 +490,6 @@ export default function AdminProducts() {
     Number(formOrigRentalPrice || 0),
     formRentalPrice
   )
-  const purchaseDiscountPreview = calculateDiscountPercent(
-    Number(formOrigPurchasePrice || 0),
-    formPurchasePrice
-  )
-
   // Full-Page Detail View (when clicking "View Details" on a gown card)
   if (viewingProduct && !showForm) {
     const coverImg = viewingProduct.images?.[0] || PLACEHOLDER_IMAGE
@@ -437,8 +591,8 @@ export default function AdminProducts() {
                 </p>
               </div>
 
-              {/* Pricing Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* Rental Pricing */}
+              <div className="grid grid-cols-1 gap-4">
                 <div className="p-4 rounded-xl bg-pink-50/70 border border-pink-200 space-y-1">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-pink-800">
@@ -462,41 +616,26 @@ export default function AdminProducts() {
                     🛡️ Refundable Deposit: {formatRp(viewingProduct.security_deposit)}
                   </p>
                 </div>
-
-                <div className="p-4 rounded-xl bg-stone-50 border border-stone-200 space-y-1">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500 block">
-                    Custom Made-to-Measure Purchase
-                  </span>
-                  <p className="text-xl font-black text-stone-900">
-                    {formatRp(viewingProduct.purchase_price)}
-                  </p>
-                  {viewingProduct.original_purchase_price && (
-                    <p className="text-xs text-stone-400 line-through">
-                      {formatRp(viewingProduct.original_purchase_price)}
-                    </p>
-                  )}
-                  <p className="text-[11px] font-semibold text-stone-500 pt-1">
-                    {viewingProduct.is_purchase_available
-                      ? '✓ Available for bespoke tailoring'
-                      : 'Rental Exclusive'}
-                  </p>
-                </div>
               </div>
 
               {/* Technical Bridal Specifications */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 rounded-xl bg-stone-50 border border-stone-200 text-xs">
-                <div>
-                  <span className="text-stone-400 font-semibold block">Silhouette</span>
-                  <span className="font-bold text-stone-800 mt-0.5 block">
-                    {viewingProduct.silhouette}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-stone-400 font-semibold block">Occasion</span>
-                  <span className="font-bold text-stone-800 mt-0.5 block">
-                    {viewingProduct.occasion}
-                  </span>
-                </div>
+                {viewingProduct.silhouette && (
+                  <div>
+                    <span className="text-stone-400 font-semibold block">Silhouette</span>
+                    <span className="font-bold text-stone-800 mt-0.5 block">
+                      {viewingProduct.silhouette}
+                    </span>
+                  </div>
+                )}
+                {viewingProduct.occasion && (
+                  <div>
+                    <span className="text-stone-400 font-semibold block">Occasion</span>
+                    <span className="font-bold text-stone-800 mt-0.5 block">
+                      {viewingProduct.occasion}
+                    </span>
+                  </div>
+                )}
                 <div>
                   <span className="text-stone-400 font-semibold block">Color Shade</span>
                   <span className="font-bold text-stone-800 mt-0.5 flex items-center gap-1.5">
@@ -516,10 +655,6 @@ export default function AdminProducts() {
               </div>
 
               <div className="space-y-2 text-xs">
-                <div>
-                  <span className="font-bold text-stone-700">Fabric &amp; Craftsmanship: </span>
-                  <span className="text-stone-600">{viewingProduct.fabric}</span>
-                </div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-bold text-stone-700">Available Sizes:</span>
                   {viewingProduct.sizes_available.map((sz) => (
@@ -703,18 +838,18 @@ export default function AdminProducts() {
               </div>
             </div>
 
-            {/* Bridal Rental & Custom Purchase Pricing Matrix */}
+            {/* Bridal Rental Pricing */}
             <div className="p-4 bg-amber-50/70 rounded-xl border border-amber-200/90 space-y-3">
               <div>
                 <h4 className="text-xs font-extrabold text-amber-900 uppercase tracking-wider flex items-center gap-1.5">
-                  💎 Bridal Rental &amp; Custom Made-to-Measure Pricing Matrix (IDR)
+                  💎 Bridal Rental Pricing (IDR)
                 </h4>
                 <p className="text-[11px] text-amber-800/90 mt-0.5">
-                  Configure 3-day couture rental price (with refundable security deposit) and bespoke custom purchase price.
+                  Configure the 3-day couture rental price and refundable security deposit.
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+              <div className="grid grid-cols-1 gap-4 pt-1">
                 {/* 3-Day Couture Rental Box */}
                 <div className="bg-white p-3.5 rounded-xl border border-amber-200/80 space-y-3 shadow-2xs">
                   <div className="flex items-center justify-between">
@@ -778,62 +913,6 @@ export default function AdminProducts() {
                   </div>
                 </div>
 
-                {/* Custom Made-to-Measure Purchase Box */}
-                <div className="bg-white p-3.5 rounded-xl border border-amber-200/80 space-y-3 shadow-2xs flex flex-col justify-between">
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <label className="flex items-center gap-2 text-xs font-extrabold text-stone-800 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={formIsPurchaseAvail}
-                          onChange={(e) => setFormIsPurchaseAvail(e.target.checked)}
-                          className="w-4 h-4 text-pink-600 rounded border-stone-300"
-                        />
-                        <span>Custom Made-to-Measure Purchase</span>
-                      </label>
-                      {purchaseDiscountPreview > 0 && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#ffd124] text-[#ee4d2d]">
-                          Promo -{purchaseDiscountPreview}%
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <Label className="text-[11px] text-stone-600">
-                          Custom Purchase Price (Rp) *
-                        </Label>
-                        <Input
-                          type="number"
-                          required
-                          value={formPurchasePrice}
-                          onChange={(e) =>
-                            setFormPurchasePrice(parseInt(e.target.value) || 0)
-                          }
-                          placeholder="e.g. 19500000"
-                          className="h-9 text-xs font-bold"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-[11px] text-stone-500">
-                          Original Purchase (Strikethrough)
-                        </Label>
-                        <Input
-                          type="number"
-                          value={formOrigPurchasePrice}
-                          onChange={(e) => setFormOrigPurchasePrice(e.target.value)}
-                          placeholder="Optional"
-                          className="h-9 text-xs"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <p className="text-[11px] text-stone-500 bg-stone-50 p-2 rounded-lg border border-stone-100">
-                    💡 Brides can toggle between <strong>3-Day Rental</strong> and{' '}
-                    <strong>Custom Purchase</strong> directly on the product detail page.
-                  </p>
-                </div>
               </div>
             </div>
 
@@ -867,90 +946,121 @@ export default function AdminProducts() {
               />
             </div>
 
-            {/* Specifications Selectors: Silhouette, Occasion, Color */}
+            {/* Optional Specifications: Silhouette, Occasion, Color */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="silhouette">Silhouette *</Label>
-                <select
+                <Label htmlFor="silhouette">Silhouette (Optional)</Label>
+                <Input
                   id="silhouette"
+                  list="silhouette-suggestions"
                   value={formSilhouette}
-                  onChange={(e) => setFormSilhouette(e.target.value as SilhouetteType)}
-                  className="w-full px-3 py-2 border border-stone-200 rounded-lg text-sm bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-300 h-10 cursor-pointer"
-                >
+                  onChange={(e) => setFormSilhouette(e.target.value)}
+                  placeholder="Type or choose a silhouette"
+                />
+                <datalist id="silhouette-suggestions">
                   {SILHOUETTE_OPTIONS.map((s) => (
                     <option key={s} value={s}>
                       {s}
                     </option>
                   ))}
-                </select>
+                </datalist>
+                <p className="text-[11px] text-stone-500">
+                  Optional. Choose a suggestion or type your own.
+                </p>
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-stone-700">
+                  <input
+                    type="checkbox"
+                    checked={formShowSilhouette}
+                    onChange={(e) => setFormShowSilhouette(e.target.checked)}
+                    className="h-4 w-4 rounded border-stone-300 text-pink-600 focus:ring-pink-500"
+                  />
+                  Show Silhouette on storefront
+                </label>
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="occasion">Occasion *</Label>
-                <select
+                <Label htmlFor="occasion">Occasion (Optional)</Label>
+                <Input
                   id="occasion"
+                  list="occasion-suggestions"
                   value={formOccasion}
-                  onChange={(e) => setFormOccasion(e.target.value as OccasionType)}
-                  className="w-full px-3 py-2 border border-stone-200 rounded-lg text-sm bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-300 h-10 cursor-pointer"
-                >
+                  onChange={(e) => setFormOccasion(e.target.value)}
+                  placeholder="Type or choose an occasion"
+                />
+                <datalist id="occasion-suggestions">
                   {OCCASION_OPTIONS.map((o) => (
                     <option key={o} value={o}>
                       {o}
                     </option>
                   ))}
-                </select>
+                </datalist>
+                <p className="text-[11px] text-stone-500">
+                  Optional. Choose a suggestion or type your own.
+                </p>
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-stone-700">
+                  <input
+                    type="checkbox"
+                    checked={formShowOccasion}
+                    onChange={(e) => setFormShowOccasion(e.target.checked)}
+                    className="h-4 w-4 rounded border-stone-300 text-pink-600 focus:ring-pink-500"
+                  />
+                  Show Occasion on storefront
+                </label>
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="color_preset">Color Shade *</Label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={formColorHex}
-                    onChange={(e) => setFormColorHex(e.target.value)}
-                    className="h-10 w-11 p-1 rounded-lg border border-stone-200 bg-white cursor-pointer shrink-0"
-                    title="Pick swatch color"
-                  />
-                  <select
-                    id="color_preset"
-                    value={formColorName}
-                    onChange={(e) => {
-                      const selectedName = e.target.value
-                      setFormColorName(selectedName)
-                      const preset = COLOR_PRESETS.find((c) => c.name === selectedName)
-                      if (preset) setFormColorHex(preset.hex)
-                    }}
-                    className="w-full px-3 py-2 border border-stone-200 rounded-lg text-sm bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-300 h-10 cursor-pointer"
-                  >
-                    {COLOR_PRESETS.map((c) => (
-                      <option key={c.name} value={c.name}>
-                        {c.name}
-                      </option>
+                <Label htmlFor="color_name">Color Name *</Label>
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      value={normalizeHexColor(formColorHex) || '#F5EDE6'}
+                      onChange={(e) => handleColorHexChange(e.target.value)}
+                      aria-label="Pick swatch color"
+                      className="h-10 w-11 p-1 rounded-lg border border-stone-200 bg-white cursor-pointer shrink-0"
+                    />
+                    <Input
+                      id="color_name"
+                      required
+                      list="bridal-color-list"
+                      value={formColorName}
+                      onChange={(e) => handleColorNameChange(e.target.value)}
+                      placeholder="e.g. Custom · Magenta"
+                      className="h-10 text-sm"
+                    />
+                  </div>
+                  <datalist id="bridal-color-list">
+                    {COLOR_PRESETS.map((color) => (
+                      <option key={color.name} value={color.name} />
                     ))}
-                  </select>
+                  </datalist>
+                  <Input
+                    id="color_hex"
+                    value={formColorHex}
+                    onChange={(e) => handleColorHexChange(e.target.value)}
+                    placeholder="#A7C7E7 or #000"
+                    maxLength={7}
+                    aria-label="Color HEX code"
+                    aria-invalid={!normalizeHexColor(formColorHex)}
+                    className="h-9 font-mono text-xs uppercase"
+                  />
+                  <p
+                    className={`text-[10px] ${
+                      normalizeHexColor(formColorHex)
+                        ? 'text-stone-500'
+                        : 'text-red-600'
+                    }`}
+                  >
+                    {normalizeHexColor(formColorHex)
+                      ? 'HEX updates the suggested name. You can edit the name for your client.'
+                      : 'Enter a valid HEX code, such as #A7C7E7 or #000.'}
+                  </p>
                 </div>
               </div>
             </div>
 
-            {/* Fabric & Available Sizes */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="fabric">Luxury Fabric &amp; Beadwork *</Label>
-                <Input
-                  id="fabric"
-                  required
-                  list="bridal-fabric-list"
-                  value={formFabric}
-                  onChange={(e) => setFormFabric(e.target.value)}
-                  placeholder="e.g. French Chantilly Lace & Silk Organza"
-                />
-                <datalist id="bridal-fabric-list">
-                  {FABRIC_SUGGESTIONS.map((f) => (
-                    <option key={f} value={f} />
-                  ))}
-                </datalist>
-              </div>
-
+            {/* Available Sizes */}
+            <div className="grid grid-cols-1 gap-4">
               <div className="space-y-2">
                 <Label>Sizes Available *</Label>
                 <div className="flex flex-wrap gap-1.5 pt-0.5">
@@ -1050,138 +1160,278 @@ export default function AdminProducts() {
               />
             </div>
 
-            {/* Media Upload Guidelines & Drag-and-Drop Upload Area */}
-            <div className="space-y-3">
+            {/* Product Photo Gallery & Video */}
+            <div className="space-y-4">
               <div className="bg-pink-50/70 border border-pink-200 p-3.5 rounded-xl space-y-2 text-xs text-stone-700">
                 <div className="flex items-center space-x-1.5 font-bold text-pink-900">
                   <Sparkle size={16} weight="fill" className="text-pink-600" />
-                  <span>Bridal Lookbook Media Guidelines (Google Image SEO)</span>
+                  <span>Product Photos &amp; Video</span>
                 </div>
-                <ul className="space-y-1 text-[11px] text-stone-600 font-medium list-disc list-inside">
-                  <li>
-                    <strong>Primary Cover Photo</strong>: Editorial portrait or square (min. 800×1000px), WebP/JPG format.
-                  </li>
-                  <li>
-                    <strong>Detail Gallery Photo</strong>: Close-up of French lace, Swarovski beadwork, corset back, or train silhouette.
-                  </li>
-                </ul>
+                <p className="text-[11px] text-stone-600">
+                  Add up to 8 photos and 1 short video. The first photo is the cover shown in the catalog.
+                </p>
               </div>
 
-              <Label className="text-sm font-semibold text-stone-700 block">
-                Primary Gown Cover Photo
-              </Label>
-
-              {imageFile ? (
-                <div className="relative w-full max-w-sm aspect-[4/3] rounded-xl overflow-hidden border border-stone-200 bg-stone-50 group">
-                  <img
-                    src={imageFile}
-                    alt="Gown Preview"
-                    className="w-full h-full object-cover"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setImageFile('')}
-                    className="absolute top-2 right-2 p-1.5 bg-red-600 hover:bg-red-700 text-white rounded-full transition-colors shadow-md cursor-pointer"
-                    title="Remove photo"
-                  >
-                    <TrashSimple size={16} weight="bold" />
-                  </button>
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h4 className="text-sm font-bold text-stone-800">Photo gallery</h4>
+                  <p className="text-[11px] text-stone-500">
+                    JPG, PNG, or WebP · up to 5 MB per photo
+                  </p>
                 </div>
-              ) : (
+                <span className="shrink-0 rounded-full bg-stone-100 px-2.5 py-1 text-xs font-bold text-stone-700">
+                  {formImages.length}/{MAX_PRODUCT_IMAGES} photos
+                </span>
+              </div>
+
+              {formImages.length > 0 && (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                  {formImages.map((image, index) => (
+                    <div
+                      key={`${image}-${index}`}
+                      draggable={!uploadingMediaStatus && formImages.length > 1}
+                      onDragStart={() => setDraggedImageIndex(index)}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={(e) => {
+                        e.preventDefault()
+                        if (draggedImageIndex !== null) {
+                          moveImage(draggedImageIndex, index)
+                        }
+                        setDraggedImageIndex(null)
+                      }}
+                      onDragEnd={() => setDraggedImageIndex(null)}
+                      className="overflow-hidden rounded-xl border border-stone-200 bg-white"
+                    >
+                      <div className="relative aspect-[4/5] bg-stone-100">
+                        <img
+                          src={image}
+                          alt={`Product photo ${index + 1}`}
+                          className="h-full w-full object-cover"
+                        />
+                        <span
+                          className={`absolute left-2 top-2 rounded-full px-2 py-1 text-[10px] font-bold ${
+                            index === 0
+                              ? 'bg-pink-600 text-white'
+                              : 'bg-black/60 text-white'
+                          }`}
+                        >
+                          {index === 0 ? 'Cover photo' : `Photo ${index + 1}`}
+                        </span>
+                      </div>
+                      <div className="space-y-2 p-2">
+                        {index !== 0 && (
+                          <button
+                            type="button"
+                            disabled={Boolean(uploadingMediaStatus)}
+                            onClick={() => moveImage(index, 0)}
+                            className="w-full rounded-md bg-pink-50 px-2 py-1.5 text-[11px] font-bold text-pink-700 hover:bg-pink-100 disabled:opacity-50"
+                          >
+                            Make cover
+                          </button>
+                        )}
+                        <div className="flex flex-wrap items-center justify-between gap-1">
+                          <button
+                            type="button"
+                            disabled={Boolean(uploadingMediaStatus) || index === 0}
+                            onClick={() => moveImage(index, index - 1)}
+                            aria-label={`Move photo ${index + 1} earlier`}
+                            className="rounded border border-stone-200 px-2 py-1 text-xs text-stone-600 hover:bg-stone-50 disabled:opacity-40"
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            disabled={
+                              Boolean(uploadingMediaStatus) || index === formImages.length - 1
+                            }
+                            onClick={() => moveImage(index, index + 1)}
+                            aria-label={`Move photo ${index + 1} later`}
+                            className="rounded border border-stone-200 px-2 py-1 text-xs text-stone-600 hover:bg-stone-50 disabled:opacity-40"
+                          >
+                            ↓
+                          </button>
+                          <button
+                            type="button"
+                            disabled={Boolean(uploadingMediaStatus)}
+                            onClick={() => {
+                              setImageToReplaceIndex(index)
+                              document.getElementById('gown-image-replace')?.click()
+                            }}
+                            className="rounded border border-stone-200 px-2 py-1 text-[11px] font-semibold text-stone-600 hover:bg-stone-50 disabled:opacity-50"
+                          >
+                            Replace
+                          </button>
+                          <button
+                            type="button"
+                            disabled={Boolean(uploadingMediaStatus)}
+                            onClick={() =>
+                              setFormImages((current) =>
+                                current.filter((_, currentIndex) => currentIndex !== index)
+                              )
+                            }
+                            aria-label={`Remove photo ${index + 1}`}
+                            className="rounded border border-red-100 px-2 py-1 text-red-600 hover:bg-red-50 disabled:opacity-50"
+                          >
+                            <TrashSimple size={14} weight="bold" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <input
+                type="file"
+                id="gown-gallery-upload"
+                accept="image/jpeg,image/png,image/webp"
+                multiple
+                onChange={(e) => {
+                  const files = e.currentTarget.files
+                  e.currentTarget.value = ''
+                  void handleImageFiles(files)
+                }}
+                className="hidden"
+              />
+              <input
+                type="file"
+                id="gown-image-replace"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => {
+                  const files = e.currentTarget.files
+                  const replaceIndex = imageToReplaceIndex
+                  e.currentTarget.value = ''
+                  setImageToReplaceIndex(null)
+                  void handleImageFiles(files, replaceIndex)
+                }}
+                className="hidden"
+              />
+
+              {formImages.length < MAX_PRODUCT_IMAGES ? (
                 <div
                   onDragOver={(e) => {
                     e.preventDefault()
-                    setIsDragging(true)
+                    if (!uploadingMediaStatus) setIsDragging(true)
                   }}
                   onDragLeave={() => setIsDragging(false)}
                   onDrop={(e) => {
                     e.preventDefault()
                     setIsDragging(false)
-                    handleFiles(e.dataTransfer.files)
+                    void handleImageFiles(e.dataTransfer.files)
                   }}
-                  className={`border-2 border-dashed rounded-xl p-8 text-center transition-all duration-200 bg-stone-50/50 ${
+                  className={`rounded-xl border-2 border-dashed p-5 text-center transition-colors ${
                     isDragging
-                      ? 'border-pink-500 bg-pink-50/50'
-                      : 'border-stone-200 hover:border-pink-400 hover:bg-stone-50/30'
+                      ? 'border-pink-500 bg-pink-50'
+                      : 'border-stone-200 bg-stone-50/50 hover:border-pink-300'
                   }`}
                 >
-                  <input
-                    type="file"
-                    id="gown-file-upload"
-                    accept="image/*"
-                    onChange={(e) => handleFiles(e.target.files)}
-                    className="hidden"
-                  />
-                  <div className="flex justify-center items-center text-stone-400 mb-3">
-                    <Files
-                      size={32}
-                      className={`transition-colors ${
-                        isDragging ? 'text-pink-500' : 'text-stone-400'
-                      }`}
-                    />
-                  </div>
-                  <p className="text-xs font-bold text-stone-600">
-                    Drag &amp; Drop your gown photo here to upload
+                  <Files size={28} className="mx-auto mb-2 text-stone-400" />
+                  <p className="text-xs font-semibold text-stone-700">
+                    Drag photos here or choose from your device
                   </p>
-                  <p className="text-[10px] text-stone-400 mt-1.5 font-semibold">
-                    Formats: JPG, JPEG, PNG, WebP (Max 5MB) — or paste a direct image URL below
+                  <p className="mt-1 text-[10px] text-stone-500">
+                    {MAX_PRODUCT_IMAGES - formImages.length} photo
+                    {MAX_PRODUCT_IMAGES - formImages.length === 1 ? '' : 's'} remaining
                   </p>
-
-                  <div className="flex flex-row justify-center gap-3 mt-4">
+                  <div className="mt-3 flex flex-wrap justify-center gap-2">
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
-                      onClick={() => document.getElementById('gown-file-upload')?.click()}
-                      className="text-xs font-semibold px-4 flex items-center gap-1.5"
+                      disabled={Boolean(uploadingMediaStatus)}
+                      onClick={() => document.getElementById('gown-gallery-upload')?.click()}
+                      className="flex items-center gap-1.5 text-xs"
                     >
                       <UploadSimple size={14} weight="bold" />
-                      Upload
+                      Add photos
                     </Button>
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
+                      disabled={Boolean(uploadingMediaStatus)}
                       onClick={() => setShowLibraryModal(true)}
-                      className="text-xs font-semibold px-4 flex items-center gap-1.5"
+                      className="flex items-center gap-1.5 text-xs"
                     >
                       <FolderPlus size={14} weight="bold" />
                       Add from library
                     </Button>
                   </div>
                 </div>
+              ) : (
+                <p className="rounded-lg bg-amber-50 p-2 text-center text-[11px] font-medium text-amber-800">
+                  Photo limit reached. Remove a photo to add another.
+                </p>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                <div className="space-y-1">
-                  <Label className="text-[11px] text-stone-500">
-                    Or Paste Primary Image URL
-                  </Label>
-                  <Input
-                    value={imageFile}
-                    onChange={(e) => setImageFile(e.target.value)}
-                    placeholder="https://images.unsplash.com/..."
-                    className="h-9 text-xs"
-                  />
+              <div className="space-y-3 rounded-xl border border-stone-200 p-3.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h4 className="text-sm font-bold text-stone-800">Product video</h4>
+                    <p className="text-[11px] text-stone-500">
+                      MP4 or WebM · up to 20 MB · 30 seconds maximum
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-stone-100 px-2.5 py-1 text-xs font-bold text-stone-700">
+                    {formVideoUrl ? '1/1 video' : '0/1 video'}
+                  </span>
                 </div>
-                <div className="space-y-1">
-                  <Label className="text-[11px] text-stone-500">
-                    Secondary Lookbook Image URL (Optional)
-                  </Label>
-                  <Input
-                    value={secondaryImageUrl}
-                    onChange={(e) => setSecondaryImageUrl(e.target.value)}
-                    placeholder="https://images.unsplash.com/..."
-                    className="h-9 text-xs"
-                  />
-                </div>
+
+                {formVideoUrl && (
+                  <div className="max-w-sm space-y-2">
+                    <video
+                      src={formVideoUrl}
+                      controls
+                      preload="metadata"
+                      className="aspect-video w-full rounded-lg bg-black"
+                    />
+                    <button
+                      type="button"
+                      disabled={Boolean(uploadingMediaStatus)}
+                      onClick={() => setFormVideoUrl(null)}
+                      className="text-xs font-semibold text-red-600 hover:text-red-700 disabled:opacity-50"
+                    >
+                      Remove video
+                    </button>
+                  </div>
+                )}
+
+                <input
+                  type="file"
+                  id="gown-video-upload"
+                  accept="video/mp4,video/webm"
+                  onChange={(e) => {
+                    const file = e.currentTarget.files?.[0]
+                    e.currentTarget.value = ''
+                    void handleVideoFile(file)
+                  }}
+                  className="hidden"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={Boolean(uploadingMediaStatus)}
+                  onClick={() => document.getElementById('gown-video-upload')?.click()}
+                  className="flex items-center gap-1.5 text-xs"
+                >
+                  <UploadSimple size={14} weight="bold" />
+                  {formVideoUrl ? 'Replace video' : 'Upload video'}
+                </Button>
               </div>
+
+              {uploadingMediaStatus && (
+                <p role="status" className="text-xs font-semibold text-pink-700">
+                  {uploadingMediaStatus}
+                </p>
+              )}
             </div>
 
             <div className="flex gap-3 pt-4 border-t border-stone-100 justify-end">
               <Button
                 type="button"
                 variant="outline"
+                disabled={Boolean(uploadingMediaStatus)}
                 onClick={() => {
                   setShowForm(false)
                   setEditingProduct(null)
@@ -1191,9 +1441,14 @@ export default function AdminProducts() {
               </Button>
               <Button
                 type="submit"
+                disabled={Boolean(uploadingMediaStatus)}
                 className="bg-pink-600 hover:bg-pink-700 text-white font-semibold px-6"
               >
-                {editingProduct ? 'Save Changes' : 'Save Gown / Dress'}
+                {uploadingMediaStatus
+                  ? 'Uploading media...'
+                  : editingProduct
+                    ? 'Save Changes'
+                    : 'Save Gown / Dress'}
               </Button>
             </div>
           </form>
@@ -1233,7 +1488,7 @@ export default function AdminProducts() {
                   />
                   <Input
                     type="text"
-                    placeholder="Search gown title, code, fabric, or occasion..."
+                    placeholder="Search gown title, code, or occasion..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     className="pl-9 pr-4 py-2 w-full"
@@ -1320,7 +1575,7 @@ export default function AdminProducts() {
                     className="w-full px-3 py-2 border border-stone-200 rounded-lg text-xs font-medium bg-stone-50 cursor-pointer"
                   >
                     <option value="all">All Silhouettes</option>
-                    {SILHOUETTE_OPTIONS.map((s) => (
+                    {silhouetteFilterOptions.map((s) => (
                       <option key={s} value={s}>
                         {s}
                       </option>
@@ -1338,7 +1593,7 @@ export default function AdminProducts() {
                     className="w-full px-3 py-2 border border-stone-200 rounded-lg text-xs font-medium bg-stone-50 cursor-pointer"
                   >
                     <option value="all">All Occasions</option>
-                    {OCCASION_OPTIONS.map((o) => (
+                    {occasionFilterOptions.map((o) => (
                       <option key={o} value={o}>
                         {o}
                       </option>
@@ -1489,9 +1744,11 @@ export default function AdminProducts() {
 
                             {/* Row 4: Bridal Spec Pills (Silhouette, Color Swatch, Occasion) */}
                             <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                              <span className="inline-block bg-stone-100 text-stone-700 text-[9px] sm:text-[10px] font-semibold px-1.5 py-0.5 rounded">
-                                {gown.silhouette}
-                              </span>
+                              {gown.silhouette && (
+                                <span className="inline-block bg-stone-100 text-stone-700 text-[9px] sm:text-[10px] font-semibold px-1.5 py-0.5 rounded">
+                                  {gown.silhouette}
+                                </span>
+                              )}
                               <span className="inline-flex items-center gap-1 bg-stone-100 text-stone-700 text-[9px] sm:text-[10px] font-semibold px-1.5 py-0.5 rounded max-w-full truncate">
                                 <span
                                   className="w-2 h-2 rounded-full border border-stone-300 shrink-0"
@@ -1499,15 +1756,17 @@ export default function AdminProducts() {
                                 />
                                 <span className="truncate">{gown.color_name.split('&')[0].trim()}</span>
                               </span>
-                              <span className="inline-block bg-pink-50 text-pink-700 border border-pink-100 text-[9px] sm:text-[10px] font-semibold px-1.5 py-0.5 rounded truncate max-w-full">
-                                ✨ {gown.occasion}
-                              </span>
+                              {gown.occasion && (
+                                <span className="inline-block bg-pink-50 text-pink-700 border border-pink-100 text-[9px] sm:text-[10px] font-semibold px-1.5 py-0.5 rounded truncate max-w-full">
+                                  ✨ {gown.occasion}
+                                </span>
+                              )}
                             </div>
 
-                            {/* Row 5: Short 1-Line Description / Fabric */}
-                            {(gown.description || gown.fabric) && (
+                            {/* Row 5: Short Description */}
+                            {gown.description && (
                               <p className="text-[10px] sm:text-[11px] text-stone-500 line-clamp-1">
-                                {gown.description || gown.fabric}
+                                {gown.description}
                               </p>
                             )}
                           </div>
@@ -1570,7 +1829,6 @@ export default function AdminProducts() {
                       <th className="py-3 px-4">Gown / Dress Name</th>
                       <th className="py-3 px-4">Bridal Specifications</th>
                       <th className="py-3 px-4 w-36">3-Day Rental</th>
-                      <th className="py-3 px-4 w-36">Custom Purchase</th>
                       <th className="py-3 px-4 w-32">Security Deposit</th>
                       <th className="py-3 px-4 text-right w-32">Actions</th>
                     </tr>
@@ -1617,7 +1875,6 @@ export default function AdminProducts() {
                           >
                             {gown.title}
                           </button>
-                          <p className="text-xs text-stone-400 mt-0.5">{gown.fabric}</p>
                         </td>
                         <td className="py-3 px-4">
                           <div className="flex flex-wrap gap-1">
@@ -1626,12 +1883,16 @@ export default function AdminProducts() {
                                 ? 'Wedding Gown'
                                 : 'Party Dress'}
                             </span>
-                            <span className="text-[10px] font-medium px-2 py-0.5 bg-stone-100 text-stone-700 rounded-sm">
-                              {gown.silhouette}
-                            </span>
-                            <span className="text-[10px] font-medium px-2 py-0.5 bg-stone-100 text-stone-700 rounded-sm">
-                              {gown.occasion}
-                            </span>
+                            {gown.silhouette && (
+                              <span className="text-[10px] font-medium px-2 py-0.5 bg-stone-100 text-stone-700 rounded-sm">
+                                {gown.silhouette}
+                              </span>
+                            )}
+                            {gown.occasion && (
+                              <span className="text-[10px] font-medium px-2 py-0.5 bg-stone-100 text-stone-700 rounded-sm">
+                                {gown.occasion}
+                              </span>
+                            )}
                             <span className="text-[10px] font-medium px-2 py-0.5 bg-stone-100 text-stone-700 rounded-sm">
                               Sizes: {gown.sizes_available.join(', ')}
                             </span>
@@ -1639,9 +1900,6 @@ export default function AdminProducts() {
                         </td>
                         <td className="py-3 px-4 font-bold text-pink-700 text-xs">
                           {formatRp(gown.rental_price)}
-                        </td>
-                        <td className="py-3 px-4 font-semibold text-stone-800 text-xs">
-                          {formatRp(gown.purchase_price)}
                         </td>
                         <td className="py-3 px-4 text-xs text-emerald-700 font-semibold">
                           {formatRp(gown.security_deposit)}
@@ -1738,9 +1996,7 @@ export default function AdminProducts() {
                       key={idx}
                       type="button"
                       onClick={() => {
-                        setImageFile(img)
-                        setShowLibraryModal(false)
-                        toast.success('Selected photo from library.')
+                        addImageFromLibrary(img)
                       }}
                       className="group relative aspect-square rounded-lg overflow-hidden border border-stone-200 bg-stone-50 hover:border-pink-500 transition-all cursor-pointer"
                     >

@@ -9,8 +9,8 @@ Modeled after the clean card/grid/modal admin UX of `kembangseladang`, and strip
 ## Core Modules (Strictly 3)
 
 1. **Dashboard (`/`)**
-   - **Catalog KPIs**: Active Gowns & Party Dresses, Rental Ready count, Custom Made-to-Measure count, and Published Editorial Articles.
-   - **Pricing & Margin Overview**: Average 3-Day Rental Fee, Average Custom Purchase Price, and Average Gross Margin across the collection.
+   - **Catalog KPIs**: Gowns & Party Dresses, 3-Day Rental pricing, and Published Editorial Articles.
+   - **Rental Pricing Overview**: Average rental price and rental availability across the collection.
    - **Website & WhatsApp Concierge Analytics**: Daily/Weekly/Monthly storefront traffic and direct WhatsApp fitting inquiries (`+62 878-8011-1169`).
    - **Collection Breakdown**: Visual distribution by **Silhouette** (`Ballgown`, `A-Line`, `Mermaid`, `Sheath / Column`, `Modern Kebaya`) and **Occasion** (`Holy Matrimony`, `Wedding Reception`, `Evening Gala`, `Bridesmaid`, `Engagement / Sangjit`).
 
@@ -18,15 +18,13 @@ Modeled after the clean card/grid/modal admin UX of `kembangseladang`, and strip
    - **Grid & Table Views** with search, category filter (`Wedding Gown` / `Party Dress`), silhouette filter, occasion filter, and live/hidden status filter.
    - **Bridal Couture Attributes**:
      - Auto-generated SKU (`EB-WG-01`, `EB-PD-01`) & SEO-ready Gown Name builder
-     - Silhouette, Occasion, Color Swatch (`color_name` + `color_hex`), Luxury Fabric & Lace Details, Editorial Badge (`New Arrival`, `Best Seller`, `Couture`, `Limited`)
+     - Silhouette, Occasion, Color Swatch (`color_name` + `color_hex`), Editorial Badge (`New Arrival`, `Best Seller`, `Couture`, `Limited`)
      - Interactive Size Availability toggles (`XS`, `S`, `M`, `L`, `XL`, `Custom`)
-   - **Bridal Dual-Pricing & Atelier Cost Matrix**:
+   - **Bridal Rental Pricing**:
      - **3-Day Couture Rental Fee** + Original Rental Price (strikethrough discount) + **Refundable Security Deposit**
-     - **Custom Made-to-Measure Purchase Price** + Original Purchase Price (strikethrough discount)
-     - **Atelier Production Cost (`cost_price`)** with live Rental Margin % and Purchase Margin % indicators
    - **Google Merchant & Local Boutique Inventory**:
      - `store_code` (`ELINBOEND_ATELIER`), `pickup_sla` (`by_appointment`, `ready_for_fitting`, `made_to_order`), `availability` (`in_stock`, `limited_availability`, `preorder`)
-   - **Lookbook Media Gallery**: Multi-image upload, drag-and-drop, and URL addition.
+   - **Product Media Gallery**: Up to 8 photos with cover selection, reordering, replacement, and library reuse; one MP4/WebM video up to 20 MB and 30 seconds.
 
 3. **Articles & Blog — Bridal Journal & SEO (`/articles`)**
    - Editorial management for `Bridal Guide`, ` Gown Care`, `Real Weddings`, `Evening Styling`, and `Silhouette Guide`.
@@ -50,6 +48,8 @@ npm test
 npm run build
 ```
 
-## Optional Supabase Connection
+## Supabase Connection
 
-Copy `.env.example` to `.env` and fill in your Supabase credentials (`VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`) to sync directly with the `Elinboendbridal` database (`products` and `articles` tables). Without `.env`, the admin panel works out of the box using persistent local storage seeded with 8 signature Elinboend Bridal gowns & party dresses and 3 bridal journal articles.
+The admin panel requires Supabase for login and for saving products and articles. Copy `.env.example` to `.env`, fill in the Project URL and public / anon key, then run the shared database schema in Supabase. Use the same Supabase project and public credentials in the storefront so published updates appear there automatically.
+
+Follow the complete [Supabase database setup guide](docs/DATABASE_SYNC_SETUP.md) before using the admin panel.

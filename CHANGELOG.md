@@ -2,6 +2,37 @@
 
 All notable changes to **Elinboend Bridal Admin Panel** are documented in this file.
 
+## [0.8.0] - 2026-12-24
+### Improved
+- **Product Specification Visibility**: Independently choose whether Silhouette and Occasion appear on the storefront.
+- **Backward Compatibility**: Existing products stay visible by default; added a Supabase migration for the visibility settings.
+
+## [0.7.0] - 2026-12-24
+### Improved
+- **Product Specifications**: Silhouette and Occasion are optional and accept custom text, with existing values available as suggestions.
+- **Catalog Display**: Custom values are searchable/filterable and blank optional fields no longer show empty badges or fallback labels.
+
+## [0.6.0] - 2026-12-24
+### Added
+- **Visual Article Editor**: Write directly in a formatted canvas with familiar bold, italic, headings, quotes, lists, links, dividers, and WhatsApp CTA controls.
+- **Markdown Compatibility**: Keep the existing Markdown database format while hiding its syntax from authors; sanitize rich text pasted from other editors.
+
+## [0.5.1] - 2026-12-24
+### Fixed
+- **Article Formatting**: Render stored Markdown as polished content in the live editor preview and article preview modal.
+- **Safe Links and Images**: Render article content as React elements and reject unsafe URL protocols.
+
+## [0.5.0] - 2026-12-24
+### Product Media
+- **Photo Gallery**: Add up to 8 photos per product, reorder them, choose a cover, replace, or remove individual photos.
+- **Product Video**: Upload one MP4/WebM video (20 MB maximum, 30 seconds maximum) with an in-form preview.
+- **Supabase Storage**: Added a nullable `video_url` product column and migration; existing image arrays remain unchanged.
+
+## [0.4.0] - 2026-12-24
+### Simplified Product Catalog
+- **Rental-Only Catalog**: Removed Custom Made-to-Measure Purchase pricing and Luxury Fabric & Beadwork controls/details from the admin product experience.
+- **Purchase Availability Disabled**: Admin-created and updated products are no longer available for purchase. A Supabase migration disables availability for existing products without deleting historical price values.
+
 ## [0.3.4] - 2026-11-23
 ### Mobile UI/UX Improvement
 - **2-Column Mobile Grid (`Products` & `Articles`)**: Switched the mobile catalog and journal cards from 1-column to a clean 2-column grid layout following the Kembang Seladang mobile design, drastically reducing scroll length.

@@ -58,6 +58,8 @@ create table if not exists public.products (
     check (product_type in ('wedding_gown', 'party_dress')),
   silhouette text not null default 'Ballgown',
   occasion text not null default 'Holy Matrimony',
+  show_silhouette boolean not null default true,
+  show_occasion boolean not null default true,
   color_name text not null default 'Ivory',
   color_hex text not null default '#F5EDE6',
   fabric text not null default '',
@@ -69,11 +71,12 @@ create table if not exists public.products (
   original_purchase_price bigint,
   security_deposit bigint not null default 0,
   is_rental_available boolean not null default true,
-  is_purchase_available boolean not null default true,
+  is_purchase_available boolean not null default false,
 
   badge_label text not null default '',
   sizes_available text[] not null default array['XS', 'S', 'M', 'L', 'Custom'],
   images text[] not null default '{}',
+  video_url text,
 
   rating numeric(2, 1) not null default 5.0,
   reviews_count integer not null default 0,
@@ -87,6 +90,11 @@ create table if not exists public.products (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.products
+  add column if not exists show_silhouette boolean not null default true;
+alter table public.products
+  add column if not exists show_occasion boolean not null default true;
 
 create index if not exists products_live_created_idx
   on public.products (is_live, created_at desc);
@@ -212,11 +220,12 @@ create policy "Admin delete articles"
   using (public.is_admin());
 
 -- --------------------------------------------------------------------
--- 5. Media Storage Bucket (gown photos & article covers)
+-- 5. Media Storage Bucket (product photos/videos & article covers)
 -- --------------------------------------------------------------------
-insert into storage.buckets (id, name, public)
-values ('media', 'media', true)
-on conflict (id) do update set public = true;
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('media', 'media', true, 20971520)
+on conflict (id) do update
+set public = true, file_size_limit = excluded.file_size_limit;
 
 drop policy if exists "Public read media" on storage.objects;
 create policy "Public read media"
@@ -259,6 +268,10 @@ insert into public.products (
 ('0fcf2502-375e-46d6-8434-1847e0f7fa15', 'EB-007', 'Adelaide Modern Heritage Kebaya Pengantin', 'adelaide-modern-heritage-kebaya-pengantin', 'wedding_gown', 'Modern Kebaya', 'Holy Matrimony', 'Broken White & Gold Lace', '#F9F6F0', 'French Corded Lace & Songket Accent', 'A refined fusion of traditional Indonesian kebaya silhouette with contemporary haute couture corsetry and floor-length trailing lace train.', 4900000, 6000000, 18000000, null, 1200000, true, true, 'Heritage Couture', array['S', 'M', 'Custom']::text[], array['https://images.unsplash.com/photo-1583939003579-730e3918a45a?auto=format&fit=crop&w=800&q=80']::text[], 5, 27, 21, true, 'EB_ATELIER', '3_day', true, '2026-10-29T16:00:00Z'),
 ('05853fdd-840a-4d5c-9ba4-38e557f16c2d', 'EB-008', 'Rosalind Pastel Rose Bridesmaid Gown', 'rosalind-pastel-rose-bridesmaid-gown', 'party_dress', 'A-Line', 'Bridesmaid', 'Dusty Rose', '#E2B2B8', 'Italian Chiffon & Pleated Bodice', 'Airy and romantic, Rosalind is designed for bridesmaids who desire elegance with effortless comfort throughout a full wedding celebration.', 1800000, 2200000, 5500000, null, 500000, true, true, 'Bridesmaid Favorite', array['XS', 'S', 'M', 'L', 'XL']::text[], array['https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=800&q=80']::text[], 4.8, 19, 17, true, 'EB_ATELIER', 'next_day', true, '2026-11-01T10:00:00Z')
 on conflict (slug) do nothing;
+
+update public.products
+set is_purchase_available = false
+where is_purchase_available is distinct from false;
 
 insert into public.articles (
   title, slug, meta_title, meta_description, focus_keyword, canonical_url,
@@ -335,3 +348,4 @@ Too many conflicting opinions create unnecessary stress. Bring one or two loved 
 ## 4. Test Movement: Walk, Sit, and Dance
 A couture gown should not only photograph beautifully—it should allow you to breathe, embrace guests, and dance comfortably.', 'https://images.unsplash.com/photo-1511285560929-80b456fea0bc?auto=format&fit=crop&w=1200&q=80', 'Private bridal fitting session at Elinboend Bridal boutique', 'Fitting & Care', array['bridal fitting etiquette', 'gown fitting tips', 'wedding shoes', 'atelier appointment']::text[], 'Elin Boend, Lead Designer', 4, array['abc3fc6e-ed8e-4783-88c2-0f6b0110ba8a', '5e7ba0ad-f5ab-4bcb-93b5-a1090bbb2a67']::text[], 'published', 264, '2026-09-30T10:00:00Z', '2026-09-30T10:00:00Z')
 on conflict (slug) do nothing;
+

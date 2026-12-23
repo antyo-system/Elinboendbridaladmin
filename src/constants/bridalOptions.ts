@@ -48,17 +48,10 @@ export const COLOR_PRESETS: ColorPreset[] = [
   { name: 'Deep Emerald', hex: '#0A3B2A' },
   { name: 'Royal Burgundy', hex: '#5B1222' },
   { name: 'Midnight Navy', hex: '#14213D' },
-]
-
-export const FABRIC_SUGGESTIONS: string[] = [
-  'French Chantilly Lace & Silk Organza',
-  'Crepe Silk & Swarovski Beads',
-  'Heavy Japanese Mikado Silk',
-  'Silk Stretch Velvet & Gold Thread',
-  'Glitter Tulle & 3D Floral Appliques',
-  'Heavy Duchess Satin',
-  'French Corded Lace & Songket Accent',
-  'Italian Chiffon & Pleated Bodice',
+  { name: 'Pastel Green', hex: '#B7E4C7' },
+  { name: 'Pastel Blue', hex: '#A7C7E7' },
+  { name: 'Light Blue', hex: '#ADD8E6' },
+  { name: 'Deep Red', hex: '#8B0000' },
 ]
 
 export const BADGE_SUGGESTIONS: string[] = [

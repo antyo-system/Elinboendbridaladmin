@@ -22,7 +22,7 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     'action.edit': 'Edit',
     'action.filter': 'Filter',
     'action.add': 'Add New',
-    'action.search': 'Search gown title, code, fabric, or occasion...',
+    'action.search': 'Search gown title, code, or occasion...',
 
     // Privacy
     'privacy.hideNominal': 'Hide Amounts',
@@ -49,7 +49,7 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     'action.edit': 'Edit',
     'action.filter': 'Filter',
     'action.add': 'Tambah Baru',
-    'action.search': 'Cari nama gaun, kode, bahan, atau acara...',
+    'action.search': 'Cari nama gaun, kode, atau acara...',
 
     // Privacy
     'privacy.hideNominal': 'Sembunyikan Nominal',

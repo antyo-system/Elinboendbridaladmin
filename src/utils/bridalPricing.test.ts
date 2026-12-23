@@ -37,7 +37,7 @@ describe('bridalPricing utilities', () => {
     assert.equal(summary.weddingGownsCount, 5)
     assert.equal(summary.partyDressesCount, 3)
     assert.ok(summary.avgRentalPrice > 0)
-    assert.ok(summary.avgPurchasePrice > summary.avgRentalPrice)
+    assert.ok(summary.totalRentalPortfolio > summary.avgRentalPrice)
   })
 })
 

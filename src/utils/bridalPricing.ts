@@ -50,9 +50,7 @@ export interface CatalogSummaryStats {
   liveCount: number
   offlineCount: number
   avgRentalPrice: number
-  avgPurchasePrice: number
   totalRentalPortfolio: number
-  totalPurchasePortfolio: number
   totalRentalsBooked: number
 }
 
@@ -65,15 +63,10 @@ export function calculateCatalogSummary(products: BridalProduct[]): CatalogSumma
   const offlineCount = totalProducts - liveCount
 
   const rentalItems = list.filter((p) => p.is_rental_available && p.rental_price > 0)
-  const purchaseItems = list.filter((p) => p.is_purchase_available && p.purchase_price > 0)
-
   const totalRentalPortfolio = rentalItems.reduce((sum, p) => sum + p.rental_price, 0)
-  const totalPurchasePortfolio = purchaseItems.reduce((sum, p) => sum + p.purchase_price, 0)
 
   const avgRentalPrice =
     rentalItems.length > 0 ? Math.round(totalRentalPortfolio / rentalItems.length) : 0
-  const avgPurchasePrice =
-    purchaseItems.length > 0 ? Math.round(totalPurchasePortfolio / purchaseItems.length) : 0
 
   const totalRentalsBooked = list.reduce((sum, p) => sum + (p.rented_count || 0), 0)
 
@@ -84,9 +77,7 @@ export function calculateCatalogSummary(products: BridalProduct[]): CatalogSumma
     liveCount,
     offlineCount,
     avgRentalPrice,
-    avgPurchasePrice,
     totalRentalPortfolio,
-    totalPurchasePortfolio,
     totalRentalsBooked,
   }
 }

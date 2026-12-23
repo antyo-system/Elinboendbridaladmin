@@ -32,13 +32,21 @@ export function requireSupabase(): SupabaseClient {
 
 const MEDIA_BUCKET = 'media'
 
-/** Uploads an image to the shared public `media` bucket and returns its public URL. */
+/** Uploads a product or article media file to the shared public bucket. */
 export async function uploadMediaFile(
   file: File,
   folder: 'products' | 'articles'
 ): Promise<string> {
   const client = requireSupabase()
-  const ext = (file.name.split('.').pop() || 'jpg').toLowerCase()
+  const namedExtension = file.name.match(/\.([a-z0-9]{1,8})$/i)?.[1]
+  const mimeExtensions: Record<string, string> = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+    'video/mp4': 'mp4',
+    'video/webm': 'webm',
+  }
+  const ext = (namedExtension || mimeExtensions[file.type] || 'bin').toLowerCase()
   const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 9)}.${ext}`
 
   const { error } = await client.storage
@@ -46,7 +54,7 @@ export async function uploadMediaFile(
     .upload(path, file, { cacheControl: '31536000', upsert: false })
 
   if (error) {
-    throw new Error(`Image upload failed: ${error.message}`)
+    throw new Error(`Media upload failed: ${error.message}`)
   }
 
   return client.storage.from(MEDIA_BUCKET).getPublicUrl(path).data.publicUrl
